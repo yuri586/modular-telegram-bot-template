@@ -3,10 +3,11 @@
 from operator import or_
 from aiogram import F, types, Router
 from aiogram.filters import CommandStart, Command, or_f
+from filters.chat_types import ChatTypeFilter
 
 
 user_private_router = Router()
-
+user_private_router.message.filter(ChatTypeFilter(chat_types=["private"])) 
 
 @user_private_router.message(CommandStart())
 async def start_cmd(message: types.Message) -> None:

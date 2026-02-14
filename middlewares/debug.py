@@ -3,10 +3,31 @@
 
 from aiogram import BaseMiddleware
 from aiogram.types import Update
+from pprint import pprint
+from config import settings
+
 
 
 class DebugUpdateMiddleware(BaseMiddleware):
     async def __call__(self, handler, event: Update, data):
+        print("DBG FLAGS:", settings.DEBUG, settings.DEBUG_INCOMING, settings.DEBUG_UPDATES_FULL, settings.DEBUG_OUTGOING)
+
+        
+        # если дебаг выключен — ничего не печатаем
+        if not settings.DEBUG or not settings.DEBUG_INCOMING:
+            return await handler(event, data)
+
+        # FULL DUMP режим: печатаем и выходим (без краткого лога)
+        if settings.DEBUG_UPDATES_FULL:
+            print("\n" + "=" * 50)
+            print(f"FULL UPDATE DUMP | ID: {event.update_id}")
+            pprint(event.model_dump(exclude_none=True), width=120)
+            print("=" * 50)
+            return await handler(event, data)
+
+
+
+
 
         def header():
             print("\n" + "=" * 50)
@@ -25,7 +46,9 @@ class DebugUpdateMiddleware(BaseMiddleware):
 
             if msg.from_user:
                 u = msg.from_user
-                print(f"FROM: user_id={u.id} @{u.username} | is_bot={u.is_bot}")
+                uname = f"@{u.username}" if u.username else "(no username)"
+                print(f"FROM: user_id={u.id} {uname} | is_bot={u.is_bot}")
+
             elif sender_chat is not None:
                 print(f"FROM: sender_chat_id={sender_chat.id} | title={sender_chat.title!r}")
             else:

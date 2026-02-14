@@ -1,7 +1,8 @@
 # Точка входа в приложение
 import asyncio
 
-from aiogram import Bot, Dispatcher, types
+from aiogram import Dispatcher, types
+from common.debug_bot import DebugBot
 
 from config import settings
 from middlewares.debug import DebugUpdateMiddleware
@@ -10,10 +11,11 @@ from common.bot_cmds_list import private
 from handlers.user_group import user_group_router
 
 
-bot = Bot(token=settings.TOKEN)
+bot = DebugBot(token=settings.TOKEN)
 
 dp = Dispatcher()
 dp.update.middleware(DebugUpdateMiddleware())
+
 dp.include_router(user_private_router)
 dp.include_router(user_group_router)
 
