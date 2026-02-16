@@ -2,6 +2,7 @@
 import asyncio
 
 from aiogram import Dispatcher, types
+from aiogram.enums import ParseMode
 from common.debug_bot import DebugBot
 
 from config import settings
@@ -11,7 +12,15 @@ from common.bot_cmds_list import private
 from handlers.user_group import user_group_router
 
 
-bot = DebugBot(token=settings.TOKEN)
+
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+
+bot = DebugBot(
+    token=settings.TOKEN,
+    default=DefaultBotProperties(parse_mode=ParseMode.HTML)
+)
+
 
 dp = Dispatcher()
 dp.update.middleware(DebugUpdateMiddleware())

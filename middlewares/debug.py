@@ -10,12 +10,10 @@ from config import settings
 
 class DebugUpdateMiddleware(BaseMiddleware):
     async def __call__(self, handler, event: Update, data):
-        print("DBG FLAGS:", settings.DEBUG, settings.DEBUG_INCOMING, settings.DEBUG_UPDATES_FULL, settings.DEBUG_OUTGOING)
-
         
         # если дебаг выключен — ничего не печатаем
         if not settings.DEBUG or not settings.DEBUG_INCOMING:
-            return await handler(event, data)
+            return await handler(event, data) 
 
         # FULL DUMP режим: печатаем и выходим (без краткого лога)
         if settings.DEBUG_UPDATES_FULL:
