@@ -3,6 +3,7 @@
 
 
 
+from webbrowser import get
 from aiogram import F, types, Router
 from aiogram.filters import CommandStart, Command, or_f
 from aiogram.utils.formatting import as_list, as_marked_section, Bold
@@ -24,7 +25,16 @@ user_private_router.message.filter(ChatTypeFilter(chat_types=["private"]))
 async def start_cmd(message: types.Message) -> None:
     await message.answer(
         "Привет, я виртуальный помощник!",
-        reply_markup=reply.test_kb_manual,
+        reply_markup=reply.get_keyboard(
+            "Меню",
+            "О магазине",
+            "Варианты доставки",
+            "Варианты оплаты",
+            "Оставить отзыв",
+            placeholder="Что вас интересует?",
+            sizes=(2, 1, 2),
+
+        ),
     )
 
     

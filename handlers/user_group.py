@@ -9,28 +9,43 @@ from filters.chat_types import ChatTypeFilter
 
 user_group_router = Router()
 user_group_router.message.filter(ChatTypeFilter(chat_types=["group", "supergroup"]))
+user_group_router.edited_message.filter(ChatTypeFilter(["group", "supergroup"]))
 
 restricted_words = {"кабан", "хомяк", "выхухоль", "крыса", "мышь"}
 
 def clean_text(text: str):
     return text.translate(str.maketrans("", "", punctuation))
 
+
 @user_group_router.message(Command("admin"))
 async def update_admins(message: types.Message, bot: Bot):
-    chat_id = message.chat.id
+    admins = await bot.get_chat_administrators(message.chat.id)
+    #просмотреть все данные и свойства полученых объектов админов
+    print(admins)
 
-    admins = await bot.get_chat_administrators(chat_id)
-
+    # Собираем ID админов группы
     admin_ids = {
-        member.user.id
-        for member in admins
-        if member.status in ("creator", "administrator")
+        m.user.id
+        for m in admins
+        if m.status in ("creator", "administrator")
     }
 
+    # 1) Проверяем: отправитель сам админ?
+    sender_id = message.from_user.id if message.from_user else None
+    if sender_id not in admin_ids:
+        # Мягко игнорируем (чтобы не палить механику и не засорять чат)
+        # Можно вместо return отправить короткий ответ и удалить через 3 сек — но пока проще так.
+        return
+
+    # 2) Обновляем хранилище
     set_group_admins(admin_ids)
 
-    # Можно удалить команду, чтобы не засорять чат
-    await message.delete()
+    # 3) Чистим команду из чата (если есть права)
+    try:
+        await message.delete()
+    except Exception:
+        pass
+
 
 
 @user_group_router.edited_message(F.text)
