@@ -7,6 +7,7 @@ from common.debug_bot import DebugBot
 
 from config import settings
 from middlewares.debug import DebugUpdateMiddleware
+from handlers.admin_private import admin_router
 from handlers.user_private import user_private_router
 from common.bot_cmds_list import private
 from handlers.user_group import user_group_router
@@ -27,6 +28,8 @@ dp.update.middleware(DebugUpdateMiddleware())
 
 dp.include_router(user_private_router)
 dp.include_router(user_group_router)
+dp.include_router(admin_router)
+
 
 
 async def main():

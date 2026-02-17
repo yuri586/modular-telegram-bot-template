@@ -10,6 +10,9 @@ def get_required_env(name: str) -> str:
         raise RuntimeError(f"{name} is missing")
     return value
 
+def parse_admin_ids(value: str) -> set[int]:
+    # ADMIN_IDS="123,456,789"
+    return {int(x) for x in value.split(",") if x.strip().isdigit()}
 
 class Settings:
     TOKEN: str = get_required_env("TOKEN")
@@ -21,6 +24,8 @@ class Settings:
     DEBUG_OUTGOING: bool = os.getenv("DEBUG_OUTGOING", "0") == "1"
 
     ALLOWED_UPDATES = ("message", "edited_message", "callback_query")
+    ADMIN_IDS: set[int] = parse_admin_ids(os.getenv("ADMIN_IDS", ""))
+
 
 
 
