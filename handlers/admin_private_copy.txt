@@ -1,0 +1,300 @@
+from decimal import Decimal, InvalidOperation
+import logging
+from aiogram.types import Message
+from aiogram import F, Router, types
+from aiogram.filters import Command, StateFilter
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from sqlalchemy.ext.asyncio import AsyncSession
+from database.orm_query import orm_add_product, orm_delete_product, orm_get_product, orm_get_products, orm_update_product
+from filters.chat_types import ChatTypeFilter, IsAdmin
+from keyboards.inline import get_inline_buttons
+from keyboards.reply import get_keyboard
+
+logger = logging.getLogger(__name__)
+
+   
+admin_router = Router()
+admin_router.message.filter(ChatTypeFilter(["private"]), IsAdmin())
+
+
+# ---------------- Админ-клавиатура ----------------
+
+ADMIN_KB = get_keyboard(
+    "Добавить товар",
+    "Ассортимент",
+    placeholder="Выберите действие",
+    sizes=(2,),
+)
+
+class AddProduct(StatesGroup):
+    # TEXT
+    title = State()
+    # TEXT
+    description = State()
+    # NUMBER
+    price = State()
+    # PHOTO
+    photo = State()
+
+    product_for_change = None
+
+    texts = {
+        title.state: "Введите название заново:",
+        description.state: "Введите описание заново:",
+        price.state: "Введите стоимость заново:",
+        photo.state: "Отправьте фото заново:",
+    }
+
+
+@admin_router.message(Command("admin"))
+async def admin_menu(message: types.Message):
+    await message.answer("Что хотите сделать?", reply_markup=ADMIN_KB)
+
+
+@admin_router.message(F.text == "Ассортимент")
+async def starring_at_product(message: types.Message, session: AsyncSession):
+    products = await orm_get_products(session)
+
+    if not products:
+        await message.answer("Товаров пока нет.")
+        return
+
+    for product in products:
+        price_text = f"{Decimal(product.price):.2f}"
+
+        caption = (
+            f"<strong>{product.title}</strong>\n"
+            f"{product.description or ''}\n"
+            f"Стоимость: {price_text}"
+        )
+
+        markup = get_inline_buttons(
+            btns={"Редактировать": f"edit_{product.id}",
+                  "Удалить": f"delete_{product.id}"},
+        )
+
+        if product.photo:
+            await message.answer_photo(
+                photo=product.photo,
+                caption=caption,
+                reply_markup=markup,
+            )
+        else:
+            await message.answer(
+                caption,
+                reply_markup=markup,
+            )
+
+    await message.answer("Вот список товаров:", reply_markup=ADMIN_KB)
+
+
+
+
+@admin_router.callback_query(F.data.startswith("delete_"))
+async def delete_product_callback(callback: types.CallbackQuery, session: AsyncSession):
+    if not callback.data:
+        await callback.answer("Ошибка данных", show_alert=True)
+        return
+
+    try:
+        product_id = int(callback.data.split("_")[-1])
+    except ValueError:
+        await callback.answer("Некорректный ID", show_alert=True)
+        return
+
+    await orm_delete_product(session, product_id)
+    await callback.answer("Товар удалён ✅")
+
+    if isinstance(callback.message, Message):
+        # Если карточка была фото — нужно редактировать подпись, иначе текст
+        if callback.message.photo:
+            await callback.message.edit_caption("✅ Товар удалён", reply_markup=None)
+        else:
+            await callback.message.edit_text("✅ Товар удалён", reply_markup=None)
+
+
+
+@admin_router.callback_query(StateFilter(None), F.data.startswith("change_"))
+async def change_product_callback(callback: types.CallbackQuery, state: FSMContext, session: AsyncSession):
+    product_id = callback.data.split("_")[-1]
+
+    product_for_change = await orm_get_product(session, int(product_id))
+
+    AddProduct.product_for_change = product_for_change
+
+    await callback.answer()
+
+    await state.set_state(AddProduct.title)
+    await callback.message.answer(
+        "Введите название товара", reply_markup=types.ReplyKeyboardRemove()
+    )
+    await state.set_state(AddProduct.title)
+
+
+
+# ---------------- FSM: Добавление товара ----------------
+
+
+
+
+# --- Старт FSM ---
+@admin_router.message(StateFilter(None), F.text == "Добавить товар")
+async def add_product_start(message: types.Message, state: FSMContext):
+    await message.answer(
+        "Введите название товара",
+        reply_markup=types.ReplyKeyboardRemove(),
+    )
+    await state.set_state(AddProduct.title)
+
+
+# --- Отмена ---
+@admin_router.message(StateFilter("*"), Command("отмена"))
+@admin_router.message(StateFilter("*"), F.text.casefold() == "отмена")
+async def cancel_handler(message: types.Message, state: FSMContext):
+
+    if await state.get_state() is None:
+        return
+
+    await state.clear()
+    await message.answer("Действия отменены", reply_markup=ADMIN_KB)
+
+
+# --- Назад ---
+@admin_router.message(StateFilter("*"), Command("назад"))
+@admin_router.message(StateFilter("*"), F.text.casefold() == "назад")
+async def back_step_handler(message: types.Message, state: FSMContext):
+    current = await state.get_state()
+
+    if current is None:
+        await message.answer("Нет активного действия. Напишите /admin.")
+        return
+
+    if current == AddProduct.title.state:
+        await message.answer(
+            'Предыдущего шага нет. Введите название или напишите "отмена".'
+        )
+        return
+
+    previous = None
+    steps = [AddProduct.title, AddProduct.description, AddProduct.price, AddProduct.photo]
+    for step in steps:
+        if step.state == current:
+            if previous is None or previous.state is None:
+                await message.answer('Предыдущего шага нет. Напишите "отмена".')
+                return
+
+            await state.set_state(previous)
+            hint = AddProduct.texts.get(previous.state, "Введите данные заново:")
+
+            await message.answer(f"Ок, вернулись назад.\n{hint}")
+            return
+        previous = step
+
+
+# ---------------- Шаги FSM ----------------
+
+# --- TITLE ---
+@admin_router.message(AddProduct.title, or_f(F.text, F.text == '.'))
+async def add_title(message: types.Message, state: FSMContext):
+    text = message.text
+    if text is None:
+        return
+
+    if message.text == ".":
+        await state.update_data(title=AddProduct.product_for_change.title)
+        if len(text) > 100:
+            await message.answer("Название не должно превышать 100 символов.")
+            return
+
+    await state.update_data(title=text)
+    await message.answer('Введите описание товара ("назад" / "отмена")')
+    await state.set_state(AddProduct.description)
+
+
+@admin_router.message(AddProduct.title)
+async def add_title_invalid(message: types.Message):
+    await message.answer("Введите текстовое название товара.")
+
+
+# --- DESCRIPTION ---
+@admin_router.message(AddProduct.description, or_f(F.text, F.text == '.'))
+async def add_description(message: types.Message, state: FSMContext):
+    text = message.text
+    if text is None:
+        return
+
+    if message.text == ".":
+        await state.update_data(description=AddProduct.product_for_change.description)
+    else:
+        await state.update_data(description=message.text)
+
+    
+    await message.answer('Введите стоимость товара ("назад" / "отмена")')
+    await state.set_state(AddProduct.price)
+
+
+@admin_router.message(AddProduct.description)
+async def add_description_invalid(message: types.Message):
+    await message.answer("Введите текстовое описание товара.")
+
+
+# --- PRICE ---
+
+@admin_router.message(AddProduct.price, or_f(F.text, F.text == '.'))
+async def add_price(message: types.Message, state: FSMContext):
+    text = message.text
+    if text is None:
+        return
+
+    if message.text == ".":
+        await state.update_data(price=AddProduct.product_for_change.price)
+    else:
+        try:
+            price = Decimal(message.text)
+            if price < 0:
+                await message.answer("Стоимость не может быть отрицательной.")
+                return
+        except InvalidOperation:
+            await message.answer("Введите корректное число для стоимости.")
+            return
+
+        await state.update_data(price=message.text)
+    await message.answer('Загрузите фото товара ("назад" / "отмена")')
+    await state.set_state(AddProduct.photo)
+
+@admin_router.message(AddProduct.price)
+async def add_price_invalid(message: types.Message):
+    await message.answer("Введите стоимость числом.")
+
+
+# --- PHOTO ---
+@admin_router.message(AddProduct.photo, or_f(F.photo, F.text == '.'))
+async def add_photo(message: types.Message, state: FSMContext, session: AsyncSession):
+    photos = message.photo
+    if not photos:
+        return
+    if message.text and message.text == ".":
+        await state.update_data(photo=message[-1].file_id)
+    data = await state.get_data()
+
+    try:
+        if AddProduct.product_for_change:
+            await orm_update_product(session, AddProduct.product_for_change.id, data)
+        else:
+            await orm_add_product(session, data)
+    except Exception:
+        logger.exception("Ошибка при добавлении товара. data=%s", data)
+        await message.answer("Ошибка при добавлении товара. Попробуйте позже.", reply_markup=ADMIN_KB)
+        await state.clear()
+        return
+    
+    await message.answer("✅ Товар добавлен", reply_markup=ADMIN_KB)
+    await state.clear()
+
+    AddProduct.product_for_change = None
+
+
+@admin_router.message(AddProduct.photo)
+async def add_photo_invalid(message: types.Message):
+    await message.answer('Нужно отправить изображение. ("назад" / "отмена")') 

@@ -3,10 +3,12 @@
 
 
 
-from webbrowser import get
+from decimal import Decimal
+from sqlalchemy.ext.asyncio import AsyncSession
 from aiogram import F, types, Router
 from aiogram.filters import CommandStart, Command, or_f
 from aiogram.utils.formatting import as_list, as_marked_section, Bold
+from database.orm_query import orm_get_products
 from filters.chat_types import ChatTypeFilter
 
 from keyboards import reply
@@ -40,7 +42,30 @@ async def start_cmd(message: types.Message) -> None:
     
 
 @user_private_router.message(or_f(Command("menu"), (F.text.casefold() == "меню")))
-async def menu_cmd(message: types.Message) -> None:
+async def menu_cmd(message: types.Message, session: AsyncSession) -> None:
+    products = await orm_get_products(session)
+
+    if not products:
+        await message.answer("Товаров пока нет.")
+        return
+
+    for product in products:
+        price_text = f"{Decimal(product.price):.2f}"  # или str(product.price) если оно уже Decimal
+
+        caption = (
+            f"<strong>{product.title}</strong>\n"
+            f"{product.description or ''}\n"
+            f"Стоимость: {price_text}"
+        )
+
+        if product.photo:
+            await message.answer_photo(
+                photo=product.photo,  # file_id (строка) — Telegram примет
+                caption=caption,
+            )
+        else:
+            await message.answer(caption)
+            
     await message.answer("Вот меню:,", reply_markup=reply.del_kbd)
 
 
