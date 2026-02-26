@@ -1,4 +1,6 @@
+# app.py
 # Точка входа в приложение
+
 import asyncio
 
 from aiogram import Dispatcher, types
@@ -9,54 +11,77 @@ from common.debug_bot import DebugBot
 from common.bot_cmds_list import private
 from config import settings
 from database.engine import create_db, drop_db, session_maker
-from handlers.admin_private import admin_router
-from handlers.admin_cms import admin_cms_router
-from handlers.user_group import user_group_router
-from handlers.user_private import user_private_router
 from middlewares.db import DataBaseSession
 from middlewares.debug import DebugUpdateMiddleware
 
+from handlers.user_private import user_private_router
+from handlers.admin_cms import admin_cms_router
 
+# ----------------------------
+# BOT + DISPATCHER (core)
+# ----------------------------
 bot = DebugBot(
     token=settings.TOKEN,
     default=DefaultBotProperties(parse_mode=ParseMode.HTML),
 )
 
 dp = Dispatcher()
-dp.update.middleware(DebugUpdateMiddleware())
+
+# ----------------------------
+# MIDDLEWARES
+# ----------------------------
+if settings.DEBUG:
+    dp.update.middleware(DebugUpdateMiddleware())
+
 dp.update.middleware(DataBaseSession(session_pool=session_maker))
 
+# ----------------------------
+# CORE ROUTERS (always on)
+# ----------------------------
+
+
 dp.include_router(user_private_router)
-dp.include_router(user_group_router)
 dp.include_router(admin_cms_router)
-dp.include_router(admin_router)
 
+# ----------------------------
+# OPTIONAL PLUGINS (toggle from .env via settings)
+# ----------------------------
+if settings.ENABLE_PLUGIN_GROUPS:
+    from plugins.groups.handlers_user_group import user_group_router
+    dp.include_router(user_group_router)
 
+if settings.ENABLE_PLUGIN_SHOP:
+    from plugins.shop.handlers_admin_private import admin_router as shop_admin_router
+    dp.include_router(shop_admin_router)
 
-async def on_startup(bot):
+# ----------------------------
+# STARTUP
+# ----------------------------
+async def on_startup(bot: DebugBot) -> None:
     from database.orm_query import orm_seed_banners
     from common.texts_for_db import CORE_BANNERS
-    from database.engine import session_maker
+
     if settings.RESET_DB:
         await drop_db()
+
     await create_db()
 
-    # Авто-seed только при сбросе
+    # auto-seed только при сбросе
     if settings.RESET_DB:
         async with session_maker() as session:
             await orm_seed_banners(session, CORE_BANNERS)
 
 
-async def main():
+async def main() -> None:
     dp.startup.register(on_startup)
-  
 
     await bot.delete_webhook(drop_pending_updates=True)
-    #await bot.delete_my_commands(scope=types.BotCommandScopeAllPrivateChats())
+
     await bot.set_my_commands(
         commands=private,
         scope=types.BotCommandScopeAllPrivateChats(),
     )
+
     await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
 
 

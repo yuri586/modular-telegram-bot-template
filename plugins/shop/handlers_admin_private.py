@@ -4,7 +4,7 @@ from decimal import Decimal, InvalidOperation
 import logging
 
 from aiogram import F, Router, types
-from aiogram.filters import Command, StateFilter, or_f
+from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import Message
@@ -20,6 +20,8 @@ from database.orm_query import (
 from filters.chat_types import ChatTypeFilter, IsAdmin
 from keyboards.inline import get_inline_buttons
 from keyboards.admin_reply import ADMIN_KB
+from keyboards.reply import get_keyboard
+
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +35,16 @@ EDIT_RULES_TEXT = ("\n✏️  . / назад / отмена")
 EDIT_HINT = ''
 ADD_HINT = ''
 
-# ---------------- Админ-клавиатура ----------------
+# ---------------- Shop-клавиатура (плагин товаров) ----------------
+
+SHOP_KB = get_keyboard(
+    "Добавить товар",
+    "Ассортимент",
+    "⬅️ Назад в админ-меню",
+    placeholder="Товары: выберите действие",
+    sizes=(2, 1),
+)
+
 
 
 
@@ -58,6 +69,13 @@ def _hint(data: dict) -> str:
 
 
 
+@admin_router.message(Command("shop"))
+async def shop_menu(message: types.Message):
+    await message.answer("🛒 Товары: что хотите сделать?", reply_markup=SHOP_KB)
+
+@admin_router.message(F.text == "⬅️ Назад в админ-меню")
+async def back_to_admin_menu(message: types.Message):
+    await message.answer("Админ-меню:", reply_markup=ADMIN_KB)
 
 
 # ---------------- Просмотр ассортимента ----------------
@@ -67,7 +85,7 @@ async def starring_at_product(message: types.Message, session: AsyncSession):
     products = await orm_get_products(session)
 
     if not products:
-        await message.answer("Товаров пока нет.", reply_markup=ADMIN_KB)
+        await message.answer("Товаров пока нет.", reply_markup=SHOP_KB)
         return
 
     for product in products:
@@ -95,7 +113,7 @@ async def starring_at_product(message: types.Message, session: AsyncSession):
         else:
             await message.answer(caption, reply_markup=markup)
 
-    await message.answer("Вот список товаров ⏫", reply_markup=ADMIN_KB)
+    await message.answer("Вот список товаров ⏫", reply_markup=SHOP_KB)
 
 
 # ---------------- Удаление товара ----------------
@@ -191,7 +209,7 @@ async def cancel_handler(message: types.Message, state: FSMContext):
         return
 
     await state.clear()
-    await message.answer("Действия отменены", reply_markup=ADMIN_KB)
+    await message.answer("Действия отменены", reply_markup=SHOP_KB)
 
 
 # --- Назад ---
@@ -326,14 +344,14 @@ async def _save_product(
     try:
         if edit_id:
             await orm_update_product(session, int(edit_id), payload)
-            await message.answer("✅ Товар успешно обновлён.", reply_markup=ADMIN_KB)
+            await message.answer("✅ Товар успешно обновлён.", reply_markup=SHOP_KB)
         else:
             await orm_add_product(session, **payload)
-            await message.answer("✅ Товар успешно добавлен.", reply_markup=ADMIN_KB)
+            await message.answer("✅ Товар успешно добавлен.", reply_markup=SHOP_KB)
 
     except Exception:
         logger.exception("Ошибка при сохранении товара. payload=%s", payload)
-        await message.answer("Ошибка при сохранении товара. Попробуйте позже.", reply_markup=ADMIN_KB)
+        await message.answer("Ошибка при сохранении товара. Попробуйте позже.", reply_markup=SHOP_KB)
     finally:
         await state.clear()
 

@@ -31,8 +31,13 @@ class Settings:
     DB_URL: str = os.getenv("DB_URL", "sqlite+aiosqlite:///./db.sqlite3")
     DB_ECHO: bool = DEBUG_SQL
 
-    #ALLOWED_UPDATES = ("message", "edited_message", "callback_query")
     ADMIN_IDS: set[int] = parse_admin_ids(os.getenv("ADMIN_IDS", ""))
+
+    # 🔌 Плагины
+    ENABLE_DEBUG_MW: bool = os.getenv("ENABLE_DEBUG_MW", "0") == "1"
+    ENABLE_PLUGIN_SHOP: bool = os.getenv("ENABLE_PLUGIN_SHOP", "0") == "1"
+    ENABLE_PLUGIN_GROUPS: bool = os.getenv("ENABLE_PLUGIN_GROUPS", "0") == "1"
+    
 
 
 settings = Settings()

@@ -70,13 +70,19 @@ class EditItem(StatesGroup):
 async def admin_home(message: types.Message):
     await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
 
+@admin_cms_router.message(F.text == "Товары")
+async def admin_go_shop(message: types.Message):
+    await message.answer("Ок. Управление товарами: команда /shop", reply_markup=ADMIN_KB)
+
 
 @admin_cms_router.message(F.text == "Контент")
 async def cms_entry(message: types.Message, session: AsyncSession):
     sections = await orm_get_sections(session)
     if not sections:
-        await message.answer("Разделов нет. Сначала seed или добавь Section в БД.")
+        await message.answer("Разделов нет. Сначала seed или добавь Section в БД.", reply_markup=ADMIN_KB)
         return
+
+    await message.answer("Выбери раздел:", reply_markup=types.ReplyKeyboardRemove())
     await message.answer("Выбери раздел:", reply_markup=kb_admin_sections(sections))
 
 
@@ -225,7 +231,7 @@ async def cms_callbacks(
             section_id=callback_data.section,
             page=callback_data.p,
             per_page=6,
-            mode=bool(mode),
+            mode=mode,
         )
         text = f"🧩 Элементы раздела #{callback_data.section}\nСтр. {page.page}/{page.pages}"
         kb = kb_admin_items(callback_data.section, page, mode=mode)

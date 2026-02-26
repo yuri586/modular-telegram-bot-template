@@ -58,11 +58,16 @@ class DebugUpdateMiddleware(BaseMiddleware):
 
             # кратко про тип контента
             kind = []
-            if msg.photo: kind.append("photo")
-            if msg.video: kind.append("video")
-            if msg.document: kind.append("document")
-            if msg.voice: kind.append("voice")
-            if msg.sticker: kind.append("sticker")
+            if msg.photo: 
+                kind.append("photo")
+            if msg.video: 
+                kind.append("video")
+            if msg.document: 
+                kind.append("document")
+            if msg.voice: 
+                kind.append("voice")
+            if msg.sticker: 
+                kind.append("sticker")
             if kind:
                 print(f"KIND: {', '.join(kind)}")
 
