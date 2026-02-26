@@ -19,7 +19,7 @@ from database.orm_query import (
 )
 from filters.chat_types import ChatTypeFilter, IsAdmin
 from keyboards.inline import get_inline_buttons
-from keyboards.reply import get_keyboard
+from keyboards.admin_reply import ADMIN_KB
 
 logger = logging.getLogger(__name__)
 
@@ -35,12 +35,7 @@ ADD_HINT = ''
 
 # ---------------- Админ-клавиатура ----------------
 
-ADMIN_KB = get_keyboard(
-    "Добавить товар",
-    "Ассортимент",
-    placeholder="Выберите действие",
-    sizes=(2,),
-)
+
 
 
 class AddProduct(StatesGroup):
@@ -62,9 +57,7 @@ def _hint(data: dict) -> str:
     return EDIT_HINT if data.get("edit_id") else ADD_HINT
 
 
-@admin_router.message(Command("admin"))
-async def admin_menu(message: types.Message):
-    await message.answer("Что хотите сделать?", reply_markup=ADMIN_KB)
+
 
 
 # ---------------- Просмотр ассортимента ----------------

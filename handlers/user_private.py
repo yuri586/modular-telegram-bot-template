@@ -1,129 +1,232 @@
-# Обработчики для личных сообщений с пользователем.
+# handlers/user_private.py
+from __future__ import annotations
 
+import logging
 
-
-
-from decimal import Decimal
+from aiogram import Router, types
+from aiogram.filters import CommandStart
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.types import InputMediaPhoto
 from sqlalchemy.ext.asyncio import AsyncSession
-from aiogram import F, types, Router
-from aiogram.filters import CommandStart, Command, or_f
-from aiogram.utils.formatting import as_list, as_marked_section, Bold
-from database.orm_query import orm_get_products
-from filters.chat_types import ChatTypeFilter
 
-from keyboards import reply
+from database.orm_query import (
+    orm_get_or_create_user,
+    orm_get_sections,
+    orm_get_banner,
+    orm_get_items_page,
+    orm_get_item,
+)
+from filters.chat_types import ChatTypeFilter
+from keyboards.inline import MenuCB, kb_level0, kb_sections, kb_items_list, get_inline_buttons
+
+logger = logging.getLogger(__name__)
+
+CAPTION_LIMIT = 1024
+def _cap(text: str, limit: int = CAPTION_LIMIT) -> str:
+    text = (text or "").strip()
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+def _safe_text(text: str) -> str:
+    # telegram не любит совсем пустые caption/text
+    text = (text or "").strip()
+    return text if text else " "
+
+async def _replace_with_photo(msg: types.Message, *, photo: str, caption: str, reply_markup):
+    # удаляем старый “экран”
+    try:
+        await msg.delete()
+    except Exception:
+        pass
+
+    # создаём новый “экран”
+    await msg.answer_photo(photo=photo, caption=caption, reply_markup=reply_markup)
 
 user_private_router = Router()
-user_private_router.message.filter(ChatTypeFilter(chat_types=["private"])) 
+user_private_router.message.filter(ChatTypeFilter(chat_types=["private"]))
 
-# @user_private_router.message(CommandStart())
-# async def start_cmd(message: types.Message) -> None:
-#     await message.answer("Привет, я виртуальный помощник!", 
-#                          reply_markup=reply.start_kb3.as_markup(
-#                              resize_keyboard=True,
-#                              input_field_placeholder="Что вас интересует?"))
-    
+
 @user_private_router.message(CommandStart())
-async def start_cmd(message: types.Message) -> None:
-    await message.answer(
-        "Привет, я виртуальный помощник!",
-        reply_markup=reply.get_keyboard(
-            "Меню",
-            "О магазине",
-            "Варианты доставки",
-            "Варианты оплаты",
-            "Оставить отзыв",
-            placeholder="Что вас интересует?",
-            sizes=(2, 1, 2),
-
-        ),
-    )
-
-    
-
-@user_private_router.message(or_f(Command("menu"), (F.text.casefold() == "меню")))
-async def menu_cmd(message: types.Message, session: AsyncSession) -> None:
-    products = await orm_get_products(session)
-
-    if not products:
-        await message.answer("Товаров пока нет.")
+async def start_cmd(message: types.Message, session: AsyncSession) -> None:
+    from_user = message.from_user
+    if not from_user:
+        await message.answer("Не удалось определить пользователя.")
         return
 
-    for product in products:
-        price_text = f"{Decimal(product.price):.2f}"  # или str(product.price) если оно уже Decimal
-
-        caption = (
-            f"<strong>{product.title}</strong>\n"
-            f"{product.description or ''}\n"
-            f"Стоимость: {price_text}"
-        )
-
-        if product.photo:
-            await message.answer_photo(
-                photo=product.photo,  # file_id (строка) — Telegram примет
-                caption=caption,
-            )
-        else:
-            await message.answer(caption)
-            
-    await message.answer("Вот меню:,", reply_markup=reply.del_kbd)
-
-
-@user_private_router.message(F.text.casefold() == "о магазине")
-@user_private_router.message(Command("about"))
-async def about_cmd(message: types.Message) -> None:
-    if message.text:   
-        await message.answer("О нас:")
-
-@user_private_router.message(F.text.casefold() == "варианты оплаты")
-@user_private_router.message(Command("payment"))
-async def payment_cmd(message: types.Message) -> None:
-
-    text = as_marked_section(
-        Bold("Варианты оплаты:"),
-            "Наличные при получении",
-            "Банковская карта онлайн",
-            "Электронные кошельки (например, PayPal, Яндекс.Деньги)",
-            "Банковский перевод",
-            marker='✅'
-            
-        )
-           
-    if message.text:
-        await message.answer(text.as_html())
-
-
-@user_private_router.message(F.text.casefold().contains("доставк"))
-@user_private_router.message(Command("shipping"))
-async def shipping_cmd(message: types.Message) -> None:
-
-    text = as_list(
-        as_marked_section(
-            Bold("Варианты доставки:"),
-            "Доставка курьером",
-            "Самовывоз из магазина",
-            "Почта России",
-            marker='✅'
-            
-        ),
-        as_marked_section(
-            Bold("Нельзя:"),
-            "почта",
-            "голуби",
-            marker='❌'
-        ),
-        sep="\n-----------------------\n"
+    # 1) фиксируем пользователя в БД (универсально для любых ботов)
+    await orm_get_or_create_user(
+        session,
+        tg_id=from_user.id,
+        first_name=from_user.first_name,
+        last_name=from_user.last_name,
     )
-           
-    if message.text:
-        await message.answer(text.as_html())
 
-@user_private_router.message(F.contact)
-async def get_contact(message: types.Message) -> None:
-    await message.answer(f"контакт получен")
-    await message.answer(str(message.contact))
+    # 2) показываем main
+    banner = await orm_get_banner(session, "main")
+    if not banner:
+        await message.answer("Нет страницы main в БД. Запусти: python -m database.seed")
+        return
 
-@user_private_router.message(F.location)
-async def get_location(message: types.Message) -> None:
-    await message.answer(f"локация получена")
-    await message.answer(str(message.location))
+    if banner.photo:
+        await message.answer_photo(
+            photo=banner.photo,
+            caption=banner.description or "",
+            reply_markup=kb_level0(),
+        )
+    else:
+        await message.answer(
+            banner.description or "Добро пожаловать!",
+            reply_markup=kb_level0(),
+        )
+
+
+@user_private_router.callback_query(MenuCB.filter())
+async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: AsyncSession):
+    msg = call.message
+    if not isinstance(msg, types.Message):
+        await call.answer()
+        return
+
+    try:
+        # -------------------------
+        # LEVEL 0: баннеры (main/about/help/contacts)
+        # -------------------------
+        if callback_data.level == 0:
+            banner = await orm_get_banner(session, callback_data.page)
+            if not banner:
+                await call.answer("Страница не найдена", show_alert=True)
+                return
+
+            if banner.photo:
+                if msg.photo:
+                    media = InputMediaPhoto(media=banner.photo, caption=banner.description or "")
+                    await msg.edit_media(media=media, reply_markup=kb_level0())
+                else:
+                    await _replace_with_photo(
+                        msg,
+                        photo=banner.photo,
+                        caption=_cap(_safe_text(banner.description or "")),
+                        reply_markup=kb_level0(),
+                    )
+            else:
+                if msg.photo:
+                    await msg.edit_caption(caption=banner.description or "", reply_markup=kb_level0())
+                else:
+                    await msg.edit_text(text=banner.description or "", reply_markup=kb_level0())
+
+            await call.answer()
+            return
+
+        # -------------------------
+        # LEVEL 1: список разделов
+        # -------------------------
+        if callback_data.level == 1 and callback_data.page == "sections":
+            sections = await orm_get_sections(session)
+
+            text = "📚 Разделы:"
+            if msg.photo:
+                await msg.edit_caption(caption=text, reply_markup=kb_sections(sections))
+            else:
+                await msg.edit_text(text=text, reply_markup=kb_sections(sections))
+
+            await call.answer()
+            return
+
+        # -------------------------
+        # LEVEL 2: список ContentItem в разделе (пагинация)
+        # -------------------------
+        if callback_data.level == 2 and callback_data.page == "section":
+            section_id = callback_data.section
+            if not section_id:
+                await call.answer("Нет section id", show_alert=True)
+                return
+
+            page_num = callback_data.p or 1
+            page = await orm_get_items_page(session, section_id=section_id, page=page_num, per_page=6)
+
+            if not page.items:
+                text = "Пока пусто. (Добавь элементы ContentItem в этот раздел)"
+                kb = get_inline_buttons(
+                    btns={
+                        "⬅️ К разделам": MenuCB(level=1, page="sections").pack(),
+                        "🏠 На главную": MenuCB(level=0, page="main").pack(),
+                    },
+                    sizes=(2,),
+                )
+                if msg.photo:
+                    await msg.edit_caption(caption=text, reply_markup=kb)
+                else:
+                    await msg.edit_text(text=text, reply_markup=kb)
+
+                await call.answer()
+                return
+
+            text = f"🧩 Элементы раздела #{section_id}\nСтр. {page.page}/{page.pages}"
+            kb = kb_items_list(section_id, page)
+
+            if msg.photo:
+                await msg.edit_caption(caption=text, reply_markup=kb)
+            else:
+                await msg.edit_text(text=text, reply_markup=kb)
+
+            await call.answer()
+            return
+
+        # -------------------------
+        # LEVEL 3: карточка ContentItem (один элемент)
+        # -------------------------
+        if callback_data.level == 3 and callback_data.page == "item":
+            section_id = callback_data.section
+            item_id = callback_data.item
+            page_num = callback_data.p or 1
+
+            if not section_id or not item_id:
+                await call.answer("Нет данных item/section", show_alert=True)
+                return
+
+            item = await orm_get_item(session, item_id)
+            if not item:
+                await call.answer("Элемент не найден", show_alert=True)
+                return
+
+            # клавиатура для карточки
+            kb = get_inline_buttons(
+                btns={
+                    "⬅️ К списку": MenuCB(level=2, page="section", section=section_id, p=page_num).pack(),
+                    "📚 К разделам": MenuCB(level=1, page="sections").pack(),
+                    "🏠 На главную": MenuCB(level=0, page="main").pack(),
+                },
+                sizes=(1, 2),
+            )
+
+            title = item.title or "Без названия"
+            body = item.body or ""
+            text = _safe_text(f"<b>{title}</b>\n\n{body}".strip())
+
+            if item.photo:
+                caption = _cap(text)
+                if msg.photo:
+                    media = InputMediaPhoto(media=item.photo, caption=caption)
+                    await msg.edit_media(media=media, reply_markup=kb)
+                else:
+                    await _replace_with_photo(
+                        msg,
+                        photo=item.photo,
+                        caption=caption,
+                        reply_markup=kb,
+                    )
+            else:
+                # без фото — правим текст/подпись
+                if msg.photo:
+                    await msg.edit_caption(caption=text, reply_markup=kb)
+                else:
+                    await msg.edit_text(text=text, reply_markup=kb)
+
+            await call.answer()
+            return
+
+        await call.answer("Неизвестное действие", show_alert=False)
+
+    except TelegramBadRequest as e:
+        if "message is not modified" not in str(e):
+            logger.warning("Menu edit failed: %s", e)
+        await call.answer()

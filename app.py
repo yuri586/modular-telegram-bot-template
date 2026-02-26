@@ -10,6 +10,7 @@ from common.bot_cmds_list import private
 from config import settings
 from database.engine import create_db, drop_db, session_maker
 from handlers.admin_private import admin_router
+from handlers.admin_cms import admin_cms_router
 from handlers.user_group import user_group_router
 from handlers.user_private import user_private_router
 from middlewares.db import DataBaseSession
@@ -27,13 +28,23 @@ dp.update.middleware(DataBaseSession(session_pool=session_maker))
 
 dp.include_router(user_private_router)
 dp.include_router(user_group_router)
+dp.include_router(admin_cms_router)
 dp.include_router(admin_router)
 
 
+
 async def on_startup(bot):
+    from database.orm_query import orm_seed_banners
+    from common.texts_for_db import CORE_BANNERS
+    from database.engine import session_maker
     if settings.RESET_DB:
         await drop_db()
     await create_db()
+
+    # Авто-seed только при сбросе
+    if settings.RESET_DB:
+        async with session_maker() as session:
+            await orm_seed_banners(session, CORE_BANNERS)
 
 
 async def main():
@@ -41,6 +52,7 @@ async def main():
   
 
     await bot.delete_webhook(drop_pending_updates=True)
+    #await bot.delete_my_commands(scope=types.BotCommandScopeAllPrivateChats())
     await bot.set_my_commands(
         commands=private,
         scope=types.BotCommandScopeAllPrivateChats(),

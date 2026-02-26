@@ -1,0 +1,508 @@
+from __future__ import annotations
+
+import logging
+
+from aiogram import F, Router, types
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.filters import Command, StateFilter
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import InputMediaPhoto
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from database.orm_query import (
+    orm_add_item,
+    orm_delete_item,
+    orm_get_item,
+    orm_get_items_page,
+    orm_get_sections,
+    orm_toggle_item_active,
+    orm_update_item,
+)
+from filters.chat_types import ChatTypeFilter, IsAdmin
+from keyboards.inline import AdminCB, kb_admin_item_card, kb_admin_items, kb_admin_sections
+
+from keyboards.admin_reply import ADMIN_KB
+
+logger = logging.getLogger(__name__)
+
+admin_cms_router = Router()
+admin_cms_router.message.filter(ChatTypeFilter(["private"]), IsAdmin())
+admin_cms_router.callback_query.filter(IsAdmin())
+
+
+
+
+def _cap(text: str, limit: int = 1024) -> str:
+    text = (text or "").strip()
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+async def _edit_or_send(
+    msg: types.Message,
+    *,
+    text: str,
+    kb: types.InlineKeyboardMarkup,
+) -> None:
+    try:
+        if msg.photo:
+            await msg.edit_caption(caption=text, reply_markup=kb)
+        else:
+            await msg.edit_text(text=text, reply_markup=kb)
+    except TelegramBadRequest:
+        await msg.answer(text, reply_markup=kb)
+
+
+class AddItem(StatesGroup):
+    title = State()
+    body = State()
+    photo = State()
+    sort_order = State()
+
+
+class EditItem(StatesGroup):
+    title = State()
+    body = State()
+    photo = State()
+    sort_order = State()
+
+
+@admin_cms_router.message(Command("admin"))
+async def admin_home(message: types.Message):
+    await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
+
+
+@admin_cms_router.message(F.text == "Контент")
+async def cms_entry(message: types.Message, session: AsyncSession):
+    sections = await orm_get_sections(session)
+    if not sections:
+        await message.answer("Разделов нет. Сначала seed или добавь Section в БД.")
+        return
+    await message.answer("Выбери раздел:", reply_markup=kb_admin_sections(sections))
+
+
+@admin_cms_router.callback_query(AdminCB.filter())
+async def cms_callbacks(
+    call: types.CallbackQuery,
+    callback_data: AdminCB,
+    session: AsyncSession,
+    state: FSMContext,
+):
+    msg = call.message
+    if not isinstance(msg, types.Message):
+        await call.answer()
+        return
+
+    action = callback_data.action
+    mode = int(getattr(callback_data, "mode", 0) or 0)  # 0/1/2
+
+    # -----------------------------
+    # HOME
+    # -----------------------------
+    if action == "home":
+        await call.answer()
+        await msg.answer("Админ-панель:", reply_markup=ADMIN_KB)
+        return
+
+    # -----------------------------
+    # SECTIONS LIST
+    # -----------------------------
+    if action == "sections":
+        sections = await orm_get_sections(session)
+        await call.answer()
+        await msg.answer("Выбери раздел:", reply_markup=kb_admin_sections(sections))
+        return
+
+    # -----------------------------
+    # TOGGLE SHOW HIDDEN (0<->1) then open items list
+    # -----------------------------
+    if action == "toggle_mode":
+        if not callback_data.section:
+            await call.answer("Нет section", show_alert=True)
+            return
+
+        new_mode = (mode + 1) % 3  # 0->1->2->0
+
+        page = await orm_get_items_page(
+            session,
+            section_id=callback_data.section,
+            page=callback_data.p,
+            per_page=6,
+            mode=new_mode,
+        )
+        text = f"🧩 Элементы раздела #{callback_data.section}\nСтр. {page.page}/{page.pages}"
+        kb = kb_admin_items(callback_data.section, page, mode=new_mode)
+
+        try:
+            if msg.photo:
+                await msg.edit_caption(caption=text, reply_markup=kb)
+            else:
+                await msg.edit_text(text=text, reply_markup=kb)
+        except TelegramBadRequest:
+            await msg.answer(text, reply_markup=kb)
+
+        await call.answer()
+        return
+
+    # -----------------------------
+    # ITEMS LIST
+    # -----------------------------
+    if action == "items":
+        if not callback_data.section:
+            await call.answer("Нет section", show_alert=True)
+            return
+
+        page = await orm_get_items_page(
+            session,
+            section_id=callback_data.section,
+            page=callback_data.p,
+            per_page=6,
+            mode=mode,
+        )
+
+        text = f"🧩 Элементы раздела #{callback_data.section}\nСтр. {page.page}/{page.pages}"
+        kb = kb_admin_items(callback_data.section, page, mode=mode)
+
+        await _edit_or_send(msg, text=text, kb=kb)
+
+        await call.answer()
+        return
+
+    # -----------------------------
+    # OPEN ITEM CARD
+    # -----------------------------
+    if action == "open":
+        if not callback_data.section or not callback_data.item:
+            await call.answer("Нет данных", show_alert=True)
+            return
+
+        item = await orm_get_item(session, callback_data.item)
+        if not item:
+            await call.answer("Не найдено", show_alert=True)
+            return
+
+        title = item.title or "Без названия"
+        body = item.body or ""
+        text = f"<b>{title}</b>\n\n{body}".strip()
+        kb = kb_admin_item_card(
+            callback_data.section,
+            item.id,
+            callback_data.p,
+            is_active=item.is_active,
+            mode=mode,
+        )
+
+        try:
+            if item.photo:
+                cap = _cap(text)
+                if msg.photo:
+                    await msg.edit_media(InputMediaPhoto(media=item.photo, caption=cap), reply_markup=kb)
+                else:
+                    await msg.answer_photo(photo=item.photo, caption=cap, reply_markup=kb)
+            else:
+                if msg.photo:
+                    await msg.edit_caption(caption=_cap(text), reply_markup=kb)
+                else:
+                    await msg.edit_text(text=_cap(text), reply_markup=kb)
+        except TelegramBadRequest as e:
+            logger.warning("Admin open item failed: %s", e)
+
+        await call.answer()
+        return
+
+    # -----------------------------
+    # DELETE ITEM -> back to list
+    # -----------------------------
+    if action == "del":
+        if not callback_data.item or not callback_data.section:
+            await call.answer("Нет данных", show_alert=True)
+            return
+
+        await orm_delete_item(session, callback_data.item)
+        await call.answer("Удалено ✅")
+
+        page = await orm_get_items_page(
+            session,
+            section_id=callback_data.section,
+            page=callback_data.p,
+            per_page=6,
+            mode=bool(mode),
+        )
+        text = f"🧩 Элементы раздела #{callback_data.section}\nСтр. {page.page}/{page.pages}"
+        kb = kb_admin_items(callback_data.section, page, mode=mode)
+
+        try:
+            if msg.photo:
+                await msg.edit_caption(caption=text, reply_markup=kb)
+            else:
+                await msg.edit_text(text=text, reply_markup=kb)
+        except TelegramBadRequest:
+            await msg.answer(text, reply_markup=kb)
+
+        return
+
+    # -----------------------------
+    # TOGGLE ACTIVE (hide/show) -> reopen card (doesn't disappear)
+    # -----------------------------
+    if action == "toggle":
+        if not callback_data.item or not callback_data.section:
+            await call.answer("Нет данных", show_alert=True)
+            return
+
+        await orm_toggle_item_active(session, callback_data.item)
+        await call.answer("Готово ✅")
+
+        item = await orm_get_item(session, callback_data.item)
+        if not item:
+            return
+        if mode == 0 and not item.is_active:
+            mode = 2
+
+        title = item.title or "Без названия"
+        body = item.body or ""
+        text = f"<b>{title}</b>\n\n{body}".strip()
+        kb = kb_admin_item_card(
+            callback_data.section,
+            item.id,
+            callback_data.p,
+            is_active=item.is_active,
+            mode=mode,
+        )
+
+        try:
+            if item.photo:
+                cap = _cap(text)
+                if msg.photo:
+                    await msg.edit_media(InputMediaPhoto(media=item.photo, caption=cap), reply_markup=kb)
+                else:
+                    await msg.answer_photo(photo=item.photo, caption=cap, reply_markup=kb)
+            else:
+                if msg.photo:
+                    await msg.edit_caption(caption=_cap(text), reply_markup=kb)
+                else:
+                    await msg.edit_text(text=_cap(text), reply_markup=kb)
+        except TelegramBadRequest as e:
+            logger.warning("Admin toggle failed: %s", e)
+
+        return
+
+    # -----------------------------
+    # ADD ITEM (FSM)
+    # -----------------------------
+    if action == "add":
+        if not callback_data.section:
+            await call.answer("Нет section", show_alert=True)
+            return
+
+        await state.clear()
+        await state.update_data(section_id=callback_data.section, mode=mode)
+        await state.set_state(AddItem.title)
+
+        await call.answer()
+        await msg.answer("Введите заголовок элемента (title):", reply_markup=types.ReplyKeyboardRemove())
+        return
+
+    # -----------------------------
+    # EDIT ITEM (FSM)
+    # -----------------------------
+    if action == "edit":
+        if not callback_data.item or not callback_data.section:
+            await call.answer("Нет данных", show_alert=True)
+            return
+
+        item = await orm_get_item(session, callback_data.item)
+        if not item:
+            await call.answer("Не найдено", show_alert=True)
+            return
+
+        await state.clear()
+        await state.update_data(
+            section_id=callback_data.section,
+            item_id=item.id,
+            p=callback_data.p,
+            mode=mode,
+            old_title=item.title,
+            old_body=item.body or "",
+            old_photo=item.photo or "",
+            old_sort_order=item.sort_order,
+        )
+
+        await state.set_state(EditItem.title)
+        await call.answer()
+
+        await msg.answer(
+            "✏️ Редактирование элемента\n"
+            "Введите новый title.\n"
+            "Правила: '.' оставить старое, /отмена — выйти.",
+            reply_markup=types.ReplyKeyboardRemove(),
+        )
+        return
+
+    await call.answer("Неизвестное действие", show_alert=True)
+
+
+# -----------------------------
+# FSM: ADD ITEM
+# -----------------------------
+@admin_cms_router.message(AddItem.title, F.text)
+async def add_item_title(message: types.Message, state: FSMContext):
+    title = (message.text or "").strip()
+    if not title:
+        await message.answer("Title не может быть пустым. Введите ещё раз.")
+        return
+    await state.update_data(title=title)
+    await state.set_state(AddItem.body)
+    await message.answer("Введите текст (body) или '.' чтобы пропустить:")
+
+
+@admin_cms_router.message(AddItem.body, F.text)
+async def add_item_body(message: types.Message, state: FSMContext):
+    body = (message.text or "").strip()
+    if body == ".":
+        body = None
+    await state.update_data(body=body)
+    await state.set_state(AddItem.photo)
+    await message.answer("Отправьте фото или '.' чтобы без фото:")
+
+
+@admin_cms_router.message(AddItem.photo, F.photo)
+async def add_item_photo(message: types.Message, state: FSMContext):
+    photo = message.photo[-1].file_id if message.photo else None
+    await state.update_data(photo=photo)
+    await state.set_state(AddItem.sort_order)
+    await message.answer("Введите sort_order (число, можно 0):")
+
+
+@admin_cms_router.message(AddItem.photo, F.text == ".")
+async def add_item_photo_skip(message: types.Message, state: FSMContext):
+    await state.update_data(photo=None)
+    await state.set_state(AddItem.sort_order)
+    await message.answer("Введите sort_order (число, можно 0):")
+
+
+@admin_cms_router.message(AddItem.sort_order, F.text)
+async def add_item_finish(message: types.Message, state: FSMContext, session: AsyncSession):
+    data = await state.get_data()
+    section_id = int(data["section_id"])
+
+    raw = (message.text or "").strip()
+    try:
+        sort_order = int(raw)
+    except ValueError:
+        await message.answer("Нужно число. Например: 0, 10, 20")
+        return
+
+    item = await orm_add_item(
+        session,
+        section_id=section_id,
+        title=str(data["title"]),
+        body=data.get("body"),
+        photo=data.get("photo"),
+        sort_order=sort_order,
+    )
+
+    await state.clear()
+    await message.answer(f"✅ Добавлено: {item.title}\nОткрой «Контент» → раздел, чтобы увидеть.", reply_markup=ADMIN_KB)
+
+
+# -----------------------------
+# FSM: EDIT ITEM
+# -----------------------------
+@admin_cms_router.message(EditItem.title, F.text)
+async def edit_item_title(message: types.Message, state: FSMContext):
+    data = await state.get_data()
+    text = (message.text or "").strip()
+
+    if text == ".":
+        text = str(data.get("old_title", "")).strip()
+
+    if not text:
+        await message.answer("Title не может быть пустым. Введите ещё раз (или '.').")
+        return
+
+    await state.update_data(title=text)
+    await state.set_state(EditItem.body)
+    await message.answer("Введите body или '.' чтобы оставить старое:")
+
+
+@admin_cms_router.message(EditItem.body, F.text)
+async def edit_item_body(message: types.Message, state: FSMContext):
+    data = await state.get_data()
+    text = (message.text or "").strip()
+
+    if text == ".":
+        text = str(data.get("old_body", ""))
+    elif text == "":
+        text = ""  # очистка разрешена
+
+    await state.update_data(body=text)
+    await state.set_state(EditItem.photo)
+    await message.answer("Отправьте фото, или '.' оставить старое, или '-' убрать фото:")
+
+
+@admin_cms_router.message(EditItem.photo, F.photo)
+async def edit_item_photo_new(message: types.Message, state: FSMContext):
+    photo = message.photo[-1].file_id if message.photo else None
+    await state.update_data(photo=photo)
+    await state.set_state(EditItem.sort_order)
+    await message.answer("Введите sort_order (число) или '.' оставить старое:")
+
+
+@admin_cms_router.message(EditItem.photo, F.text)
+async def edit_item_photo_text(message: types.Message, state: FSMContext):
+    data = await state.get_data()
+    text = (message.text or "").strip()
+
+    if text == ".":
+        await state.update_data(photo=str(data.get("old_photo", "")) or None)
+    elif text == "-":
+        await state.update_data(photo=None)
+    else:
+        await message.answer("Нужно фото, '.' или '-'")
+        return
+
+    await state.set_state(EditItem.sort_order)
+    await message.answer("Введите sort_order (число) или '.' оставить старое:")
+
+
+@admin_cms_router.message(EditItem.sort_order, F.text)
+async def edit_item_finish(message: types.Message, state: FSMContext, session: AsyncSession):
+    data = await state.get_data()
+    item_id = int(data["item_id"])
+
+    raw = (message.text or "").strip()
+    if raw == ".":
+        sort_order = int(data.get("old_sort_order", 0))
+    else:
+        try:
+            sort_order = int(raw)
+        except ValueError:
+            await message.answer("Нужно число. Например 0, 10, 20 или '.'")
+            return
+
+    title = str(data.get("title"))
+    body = data.get("body")
+    photo = data.get("photo")
+
+    await orm_update_item(
+        session,
+        item_id,
+        title=title,
+        body=body,
+        photo=photo,
+        sort_order=sort_order,
+    )
+
+    await state.clear()
+    await message.answer("✅ Элемент обновлён.", reply_markup=ADMIN_KB)
+
+
+# -----------------------------
+# FSM: CANCEL
+# -----------------------------
+@admin_cms_router.message(StateFilter("*"), Command("отмена"))
+@admin_cms_router.message(StateFilter("*"), F.text.casefold() == "отмена")
+async def cms_cancel(message: types.Message, state: FSMContext):
+    if await state.get_state() is None:
+        return
+    await state.clear()
+    await message.answer("Ок, отменено.", reply_markup=ADMIN_KB)
