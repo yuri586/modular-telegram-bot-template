@@ -1,0 +1,361 @@
+from __future__ import annotations
+
+import logging
+from datetime import date
+
+from aiogram import F, Router, types
+from aiogram.filters import Command
+from aiogram.exceptions import TelegramBadRequest
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from database.orm_query import (
+    orm_get_services,
+    orm_get_service,
+    orm_get_timeslots_days,
+    orm_get_timeslots_by_day,
+    orm_get_timeslot,
+    orm_create_booking_for_slot,
+    orm_get_user_bookings,
+    orm_get_user_booking,
+    orm_cancel_user_booking,
+)
+from filters.chat_types import ChatTypeFilter
+from keyboards.inline import (
+    BookingCB,
+    kb_booking_services,
+    kb_booking_days,
+    kb_booking_times,
+    kb_booking_confirm,
+    kb_booking_my_list,
+    kb_booking_my_card,
+)
+
+logger = logging.getLogger(__name__)
+
+booking_user_router = Router()
+booking_user_router.message.filter(ChatTypeFilter(["private"]))
+
+
+async def _edit_or_send(
+    msg: types.Message,
+    *,
+    text: str,
+    kb: types.InlineKeyboardMarkup | None,
+) -> None:
+    try:
+        if msg.photo:
+            await msg.edit_caption(caption=text, reply_markup=kb)
+        else:
+            await msg.edit_text(text=text, reply_markup=kb)
+    except TelegramBadRequest:
+        await msg.answer(text, reply_markup=kb)
+
+
+def _booking_card_text(booking) -> str:
+    service_title = booking.service.title if booking.service else f"#{booking.service_id}"
+    slot = booking.slot
+    if slot:
+        date_text = slot.day.strftime("%d.%m.%Y")
+        time_text = slot.start_time.strftime("%H:%M")
+    else:
+        date_text = "—"
+        time_text = "—"
+
+    return (
+        f"🧾 Запись #{booking.id}\n\n"
+        f"Услуга: {service_title}\n"
+        f"Дата: {date_text}\n"
+        f"Время: {time_text}\n"
+        f"Статус: {booking.status}"
+    )
+
+
+async def show_services_message(message: types.Message, session: AsyncSession) -> None:
+    """Для /booking и текстовых команд: просто отправляем новое сообщение."""
+    services = await orm_get_services(session, include_inactive=False)
+
+    if not services:
+        await message.answer("Пока нет доступных услуг.")
+        return
+
+    await message.answer("📅 Выберите услугу:", reply_markup=kb_booking_services(services))
+
+
+async def show_services_screen(msg: types.Message, session: AsyncSession) -> None:
+    """Для inline-кнопок: редактируем текущий ‘экран’."""
+    services = await orm_get_services(session, include_inactive=False)
+
+    if not services:
+        text = "Пока нет доступных услуг."
+        kb = None
+    else:
+        text = "📅 Выберите услугу:"
+        kb = kb_booking_services(services)
+
+    try:
+        if msg.photo:
+            await msg.edit_caption(caption=text, reply_markup=kb)
+        else:
+            await msg.edit_text(text=text, reply_markup=kb)
+    except TelegramBadRequest:
+        # если экран редактировать нельзя — шлём новым сообщением
+        await msg.answer(text, reply_markup=kb)
+
+
+@booking_user_router.message(Command("booking"))
+async def booking_cmd(message: types.Message, session: AsyncSession):
+    services = await orm_get_services(session, include_inactive=False)
+    if not services:
+        await message.answer("Пока нет доступных услуг.")
+        return
+
+    await message.answer("📅 Выбери услугу:", reply_markup=kb_booking_services(services))
+
+
+@booking_user_router.message(Command("mybookings"))
+async def mybookings_cmd(message: types.Message, session: AsyncSession) -> None:
+    from_user = message.from_user
+    if not from_user:
+        await message.answer("Не удалось определить пользователя.")
+        return
+
+    bookings = await orm_get_user_bookings(session, tg_id=from_user.id, active_only=True)
+    if not bookings:
+        await message.answer(
+            "У тебя пока нет активных записей.",
+            reply_markup=kb_booking_services(await orm_get_services(session, include_inactive=False)),
+        )
+        return
+
+    await message.answer("📖 Твои активные записи:", reply_markup=kb_booking_my_list(bookings))
+
+
+@booking_user_router.message(F.text.casefold() == "букинг")
+async def booking_text(message: types.Message, session: AsyncSession) -> None:
+    # на случай, если у тебя кнопка “Букинг” где-то осталась как обычный текст
+    services = await orm_get_services(session, include_inactive=False)
+    if not services:
+        await message.answer("Пока нет доступных услуг.")
+        return
+
+    await message.answer("📅 Выбери услугу:", reply_markup=kb_booking_services(services))
+
+
+@booking_user_router.callback_query(BookingCB.filter())
+async def booking_callbacks(call: types.CallbackQuery, callback_data: BookingCB, session: AsyncSession):
+    msg = call.message
+    if not isinstance(msg, types.Message):
+        await call.answer()
+        return
+
+    action = callback_data.action
+
+    if not call.from_user:
+        await call.answer("Не удалось определить пользователя", show_alert=True)
+        return
+
+    # 1) список услуг
+    if action == "services":
+        services = await orm_get_services(session, include_inactive=False)
+        if not services:
+            await call.answer("Нет услуг", show_alert=True)
+            return
+        await _edit_or_send(msg, text="📅 Выбери услугу:", kb=kb_booking_services(services))
+        await call.answer()
+        return
+
+    # 1.1) мои записи
+    if action == "my":
+        bookings = await orm_get_user_bookings(session, tg_id=call.from_user.id, active_only=True)
+        if not bookings:
+            services = await orm_get_services(session, include_inactive=False)
+            kb = kb_booking_services(services) if services else None
+            await _edit_or_send(msg, text="У тебя пока нет активных записей.", kb=kb)
+            await call.answer()
+            return
+
+        await _edit_or_send(msg, text="📖 Твои активные записи:", kb=kb_booking_my_list(bookings))
+        await call.answer()
+        return
+
+    # 1.2) карточка одной записи
+    if action == "my_open" and callback_data.booking_id:
+        booking = await orm_get_user_booking(
+            session,
+            booking_id=callback_data.booking_id,
+            tg_id=call.from_user.id,
+        )
+        if not booking:
+            await call.answer("Запись не найдена", show_alert=True)
+            return
+
+        await _edit_or_send(msg, text=_booking_card_text(booking), kb=kb_booking_my_card(booking.id))
+        await call.answer()
+        return
+
+    # 1.3) отмена записи
+    if action == "cancel" and callback_data.booking_id:
+        booking = await orm_get_user_booking(
+            session,
+            booking_id=callback_data.booking_id,
+            tg_id=call.from_user.id,
+        )
+        if not booking:
+            await call.answer("Запись не найдена", show_alert=True)
+            return
+
+        cancelled = await orm_cancel_user_booking(
+            session,
+            booking_id=booking.id,
+            tg_id=call.from_user.id,
+        )
+        if not cancelled:
+            await call.answer("Запись уже неактивна", show_alert=True)
+            return
+
+        rest = await orm_get_user_bookings(session, tg_id=call.from_user.id, active_only=True)
+        if rest:
+            text = f"❌ Запись #{booking.id} отменена.\n\n📖 Оставшиеся активные записи:"
+            kb = kb_booking_my_list(rest)
+        else:
+            services = await orm_get_services(session, include_inactive=False)
+            text = f"❌ Запись #{booking.id} отменена.\nАктивных записей больше нет."
+            kb = kb_booking_services(services) if services else None
+
+        await _edit_or_send(
+            msg,
+            text=text,
+            kb=kb,
+        )
+        await call.answer("Запись отменена ✅")
+        return
+
+    # 2) список дат по услуге
+    if action == "days" and callback_data.service_id:
+        s = await orm_get_service(session, callback_data.service_id)
+        if not s or not s.is_active:
+            await call.answer("Услуга недоступна", show_alert=True)
+            return
+
+        days = await orm_get_timeslots_days(session, service_id=s.id)
+        if not days:
+            await _edit_or_send(
+                msg,
+                text=f"🧾 {s.title}\n\nНет свободных дат.",
+                kb=kb_booking_services([x for x in await orm_get_services(session) if x.is_active]),
+            )
+            await call.answer()
+            return
+
+        await _edit_or_send(msg, text=f"🧾 {s.title}\n\nВыбери дату:", kb=kb_booking_days(s.id, days))
+        await call.answer()
+        return
+
+    # 3) список времени по дате
+    if action == "times" and callback_data.service_id and callback_data.day:
+        s = await orm_get_service(session, callback_data.service_id)
+        if not s or not s.is_active:
+            await call.answer("Услуга недоступна", show_alert=True)
+            return
+
+        try:
+            d = date.fromisoformat(callback_data.day)
+        except ValueError:
+            await call.answer("Некорректная дата", show_alert=True)
+            return
+
+        slots = await orm_get_timeslots_by_day(session, service_id=s.id, day=d)
+        if not slots:
+            await _edit_or_send(
+                msg,
+                text=f"🧾 {s.title}\n\nНа {d.strftime('%d.%m.%Y')} нет свободного времени.",
+                kb=kb_booking_days(s.id, await orm_get_timeslots_days(session, service_id=s.id)),
+            )
+            await call.answer()
+            return
+
+        await _edit_or_send(
+            msg,
+            text=f"🧾 {s.title}\n\nДата: {d.strftime('%d.%m.%Y')}\nВыбери время:",
+            kb=kb_booking_times(s.id, callback_data.day, slots),
+        )
+        await call.answer()
+        return
+
+    # 4) confirm: показываем экран подтверждения
+    if action == "confirm" and callback_data.service_id and callback_data.day and callback_data.slot_id:
+        s = await orm_get_service(session, callback_data.service_id)
+        slot = await orm_get_timeslot(session, callback_data.slot_id)
+        if not s or not slot:
+            await call.answer("Данные устарели", show_alert=True)
+            return
+
+        try:
+            d = date.fromisoformat(callback_data.day)
+        except ValueError:
+            await call.answer("Некорректная дата", show_alert=True)
+            return
+
+        if slot.service_id != s.id or slot.day != d:
+            await call.answer("Данные устарели", show_alert=True)
+            return
+
+        if slot.is_booked or (not slot.is_active):
+            await call.answer("Это время уже занято", show_alert=True)
+            return
+
+        await _edit_or_send(
+            msg,
+            text=(
+                f"Подтверждаешь запись?\n\n"
+                f"Услуга: {s.title}\n"
+                f"Дата: {d.strftime('%d.%m.%Y')}\n"
+                f"Время: {slot.start_time.strftime('%H:%M')}"
+            ),
+            kb=kb_booking_confirm(s.id, callback_data.day, slot.id),
+        )
+        await call.answer()
+        return
+
+    # 5) commit: финально создаём запись
+    if action == "commit" and callback_data.service_id and callback_data.day and callback_data.slot_id:
+        s = await orm_get_service(session, callback_data.service_id)
+        slot = await orm_get_timeslot(session, callback_data.slot_id)
+        if not s or not slot:
+            await call.answer("Данные устарели", show_alert=True)
+            return
+
+        try:
+            d = date.fromisoformat(callback_data.day)
+        except ValueError:
+            await call.answer("Некорректная дата", show_alert=True)
+            return
+
+        if slot.service_id != s.id or slot.day != d:
+            await call.answer("Данные устарели", show_alert=True)
+            return
+
+        booking = await orm_create_booking_for_slot(
+            session,
+            tg_id=call.from_user.id,
+            slot_id=slot.id,
+        )
+        if not booking:
+            await call.answer("Это время уже занято 😕", show_alert=True)
+            return
+
+        await _edit_or_send(
+            msg,
+            text=(
+                f"✅ Запись создана!\n\n"
+                f"Услуга: {s.title}\n"
+                f"Дата: {d.strftime('%d.%m.%Y')}\n"
+                f"Время: {slot.start_time.strftime('%H:%M')}\n\n"
+                f"Статус: {booking.status}"
+            ),
+            kb=None,
+        )
+        await call.answer()
+        return
+
+    await call.answer("Неизвестное действие", show_alert=True)

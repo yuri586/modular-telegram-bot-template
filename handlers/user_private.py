@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 
 from aiogram import Router, types
-from aiogram.filters import CommandStart
+from aiogram.filters import CommandStart, Command
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InputMediaPhoto
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -79,6 +79,23 @@ async def start_cmd(message: types.Message, session: AsyncSession) -> None:
         )
 
 
+
+@user_private_router.message(Command("help"))
+async def help_cmd(message: types.Message, session: AsyncSession):
+    banner = await orm_get_banner(session, "help")
+    if not banner:
+        await message.answer("Нет страницы help в БД. Запусти: python -m database.seed")
+        return
+
+    if banner.photo:
+        await message.answer_photo(
+            photo=banner.photo,
+            caption=banner.description or "",
+            reply_markup=kb_level0(),
+        )
+    else:
+        await message.answer(banner.description or "", reply_markup=kb_level0())
+
 @user_private_router.callback_query(MenuCB.filter())
 async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: AsyncSession):
     msg = call.message
@@ -91,6 +108,7 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
         # LEVEL 0: баннеры (main/about/help/contacts)
         # -------------------------
         if callback_data.level == 0:
+            
             banner = await orm_get_banner(session, callback_data.page)
             if not banner:
                 await call.answer("Страница не найдена", show_alert=True)
@@ -130,6 +148,8 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
 
             await call.answer()
             return
+
+        
 
         # -------------------------
         # LEVEL 2: список ContentItem в разделе (пагинация)

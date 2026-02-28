@@ -10,12 +10,13 @@ from aiogram.enums import ParseMode
 from common.debug_bot import DebugBot
 from common.bot_cmds_list import private
 from config import settings
-from database.engine import create_db, drop_db, session_maker
+from database.engine import create_db, drop_db, session_maker, ensure_schema_compat
 from middlewares.db import DataBaseSession
 from middlewares.debug import DebugUpdateMiddleware
 
 from handlers.user_private import user_private_router
 from handlers.admin_cms import admin_cms_router
+
 
 # ----------------------------
 # BOT + DISPATCHER (core)
@@ -43,9 +44,23 @@ dp.update.middleware(DataBaseSession(session_pool=session_maker))
 dp.include_router(user_private_router)
 dp.include_router(admin_cms_router)
 
+
 # ----------------------------
 # OPTIONAL PLUGINS (toggle from .env via settings)
 # ----------------------------
+
+
+if settings.ENABLE_BOOKING:
+    from plugins.booking.handlers_user_booking import booking_user_router
+    from plugins.booking.handlers_admin_services import services_admin_router
+    from plugins.booking.handlers_admin_timeslots import timeslots_admin_router
+    from plugins.booking.handlers_admin_booking import bookings_admin_router
+
+    dp.include_router(booking_user_router)
+    dp.include_router(services_admin_router)
+    dp.include_router(timeslots_admin_router)
+    dp.include_router(bookings_admin_router)
+
 if settings.ENABLE_PLUGIN_GROUPS:
     from plugins.groups.handlers_user_group import user_group_router
     dp.include_router(user_group_router)
@@ -65,6 +80,7 @@ async def on_startup(bot: DebugBot) -> None:
         await drop_db()
 
     await create_db()
+    await ensure_schema_compat()
 
     # auto-seed только при сбросе
     if settings.RESET_DB:

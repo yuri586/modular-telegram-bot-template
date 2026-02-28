@@ -2,13 +2,18 @@
 from __future__ import annotations
 
 from decimal import Decimal, ROUND_HALF_UP
-from typing import cast
+from typing import Any, cast
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
-from database.models import Banner, ContentItem, Product, Section, User
+from database.models import TimeSlot, Banner, ContentItem, Product, Section, User, Service, Booking
 from utils.paginator import Page, paginate
+from datetime import date, time
+
+
 
 
 # ----------------------------
@@ -289,3 +294,534 @@ async def orm_toggle_item_active(session: AsyncSession, item_id: int) -> None:
         return
     item.is_active = not item.is_active
     await session.commit()
+
+# -----------------------------
+# BOOKING
+# -----------------------------
+
+ACTIVE_BOOKING_STATUSES: tuple[str, ...] = ("new", "confirmed")
+BOOKING_STATUS_FILTERS: dict[int, tuple[str, ...] | None] = {
+    0: ("new",),
+    1: ("confirmed",),
+    2: ("done",),
+    3: ("cancelled_by_admin", "cancelled_by_user"),
+    4: None,  # all
+}
+
+async def orm_add_booking(
+    session: AsyncSession,
+    *,
+    tg_id: int,
+    service_id: int,
+    slot_id: int | None,
+    name: str | None,
+    phone: str | None,
+):
+    booking = Booking(
+        tg_id=tg_id,
+        service_id=service_id,
+        slot_id=slot_id,
+        customer_name=name,
+        customer_phone=phone,
+    )
+    session.add(booking)
+    await session.commit()
+    return booking
+
+
+async def orm_get_user_bookings(
+    session: AsyncSession,
+    *,
+    tg_id: int,
+    active_only: bool = True,
+) -> list[Booking]:
+    stmt = (
+        select(Booking)
+        .options(selectinload(Booking.service), selectinload(Booking.slot))
+        .where(Booking.tg_id == tg_id)
+        .order_by(Booking.created.desc(), Booking.id.desc())
+    )
+    if active_only:
+        stmt = stmt.where(Booking.status.in_(ACTIVE_BOOKING_STATUSES))
+
+    res = await session.execute(stmt)
+    return cast(list[Booking], res.scalars().all())
+
+
+async def orm_get_user_booking(
+    session: AsyncSession,
+    *,
+    booking_id: int,
+    tg_id: int,
+) -> Booking | None:
+    stmt = (
+        select(Booking)
+        .options(selectinload(Booking.service), selectinload(Booking.slot))
+        .where(Booking.id == booking_id, Booking.tg_id == tg_id)
+    )
+    res = await session.execute(stmt)
+    return res.scalar_one_or_none()
+
+
+async def orm_cancel_user_booking(
+    session: AsyncSession,
+    *,
+    booking_id: int,
+    tg_id: int,
+) -> bool:
+    booking = await orm_get_user_booking(session, booking_id=booking_id, tg_id=tg_id)
+    if not booking:
+        return False
+
+    try:
+        status_update = cast(
+            CursorResult[Any],
+            await session.execute(
+                update(Booking)
+                .where(
+                    Booking.id == booking_id,
+                    Booking.tg_id == tg_id,
+                    Booking.status.in_(ACTIVE_BOOKING_STATUSES),
+                )
+                .values(status="cancelled_by_user")
+            ),
+        )
+        if (status_update.rowcount or 0) != 1:
+            await session.rollback()
+            return False
+
+        if booking.slot_id is not None:
+            await _release_slot_if_no_active_bookings(session, booking.slot_id)
+
+        await session.commit()
+        return True
+    except Exception:
+        await session.rollback()
+        raise
+
+
+async def _release_slot_if_no_active_bookings(session: AsyncSession, slot_id: int) -> None:
+    active_slot_count_stmt = select(func.count()).where(
+        Booking.slot_id == slot_id,
+        Booking.status.in_(ACTIVE_BOOKING_STATUSES),
+    )
+    active_slot_count = int((await session.execute(active_slot_count_stmt)).scalar_one())
+    if active_slot_count == 0:
+        await session.execute(
+            update(TimeSlot).where(TimeSlot.id == slot_id).values(is_booked=False)
+        )
+
+
+async def orm_get_bookings_page(
+    session: AsyncSession,
+    *,
+    page: int = 1,
+    per_page: int = 10,
+    mode: int = 0,
+    day_mode: int = 2,  # 0 upcoming, 1 past, 2 all
+) -> Page[Booking]:
+    statuses = BOOKING_STATUS_FILTERS.get(mode, ("new",))
+
+    stmt = (
+        select(Booking)
+        .options(selectinload(Booking.service), selectinload(Booking.slot))
+        .outerjoin(TimeSlot, Booking.slot_id == TimeSlot.id)
+        .order_by(Booking.created.desc(), Booking.id.desc())
+    )
+    if statuses is not None:
+        stmt = stmt.where(Booking.status.in_(statuses))
+    if day_mode == 0:
+        stmt = stmt.where(TimeSlot.day >= date.today())
+    elif day_mode == 1:
+        stmt = stmt.where(TimeSlot.day < date.today())
+
+    return await paginate(session, stmt, page=page, per_page=per_page)
+
+
+async def orm_get_booking(session: AsyncSession, booking_id: int) -> Booking | None:
+    stmt = (
+        select(Booking)
+        .options(selectinload(Booking.service), selectinload(Booking.slot))
+        .where(Booking.id == booking_id)
+    )
+    res = await session.execute(stmt)
+    return res.scalar_one_or_none()
+
+
+async def orm_admin_set_booking_status(
+    session: AsyncSession,
+    *,
+    booking_id: int,
+    target_status: str,
+) -> tuple[bool, str, Booking | None]:
+    booking = await orm_get_booking(session, booking_id)
+    if not booking:
+        return False, "not_found", None
+
+    current = booking.status
+    if current == target_status:
+        return True, "noop", booking
+
+    if target_status == "confirmed":
+        if current != "new":
+            return False, "bad_transition", booking
+    elif target_status == "done":
+        if current not in ACTIVE_BOOKING_STATUSES:
+            return False, "bad_transition", booking
+    elif target_status == "cancelled_by_admin":
+        if current not in ACTIVE_BOOKING_STATUSES:
+            return False, "bad_transition", booking
+    else:
+        return False, "unknown_target", booking
+
+    try:
+        result = cast(
+            CursorResult[Any],
+            await session.execute(
+                update(Booking)
+                .where(Booking.id == booking_id, Booking.status == current)
+                .values(status=target_status)
+            ),
+        )
+        if (result.rowcount or 0) != 1:
+            await session.rollback()
+            return False, "conflict", booking
+
+        if target_status == "cancelled_by_admin" and booking.slot_id is not None:
+            await _release_slot_if_no_active_bookings(session, booking.slot_id)
+
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        raise
+
+    updated = await orm_get_booking(session, booking_id)
+    return True, "updated", updated
+
+
+
+# ----------------------------
+# SERVICES (booking core)
+# ----------------------------
+
+async def orm_add_service(
+    session: AsyncSession,
+    *,
+    title: str,
+    description: str | None = None,
+    price: str | int | float | Decimal | None = None,
+) -> Service:
+    price_dec: Decimal | None = None
+    if price is not None:
+        price_dec = Decimal(str(price)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    obj = Service(
+        title=title.strip(),
+        description=description,
+        price=price_dec,
+        is_active=True,
+    )
+    session.add(obj)
+    await session.commit()
+    await session.refresh(obj)
+    return obj
+
+
+async def orm_get_services(
+    session: AsyncSession,
+    *,
+    include_inactive: bool = False,
+) -> list[Service]:
+    stmt = select(Service).order_by(Service.id.desc())
+    if not include_inactive:
+        stmt = stmt.where(Service.is_active == True)  # noqa: E712
+
+    res = await session.execute(stmt)
+    return cast(list[Service], res.scalars().all())
+
+
+async def orm_get_service(session: AsyncSession, service_id: int) -> Service | None:
+    res = await session.execute(select(Service).where(Service.id == service_id))
+    return res.scalar_one_or_none()
+
+
+async def orm_update_service(
+    session: AsyncSession,
+    service_id: int,
+    *,
+    title: str | None = None,
+    description: str | None = None,
+    price: str | int | float | Decimal | None = None,
+    is_active: bool | None = None,
+) -> None:
+    values: dict = {}
+
+    if title is not None:
+        values["title"] = title.strip()
+    if description is not None:
+        values["description"] = description
+    if price is not None:
+        values["price"] = Decimal(str(price)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if is_active is not None:
+        values["is_active"] = is_active
+
+    if not values:
+        return
+
+    await session.execute(update(Service).where(Service.id == service_id).values(**values))
+    await session.commit()
+
+
+async def orm_delete_service(session: AsyncSession, service_id: int) -> None:
+    await session.execute(delete(Service).where(Service.id == service_id))
+    await session.commit()
+
+
+async def orm_toggle_service_active(session: AsyncSession, service_id: int) -> None:
+    obj = await orm_get_service(session, service_id)
+    if not obj:
+        return
+    await orm_update_service(session, service_id, is_active=not obj.is_active)
+
+
+async def orm_service_has_dependencies(session: AsyncSession, service_id: int) -> bool:
+    slots_count_stmt = select(func.count()).where(TimeSlot.service_id == service_id)
+    slots_count = int((await session.execute(slots_count_stmt)).scalar_one())
+    if slots_count > 0:
+        return True
+
+    bookings_count_stmt = select(func.count()).where(Booking.service_id == service_id)
+    bookings_count = int((await session.execute(bookings_count_stmt)).scalar_one())
+    return bookings_count > 0
+
+
+# ----------------------------
+# TIMESLOTS (booking)
+# ----------------------------
+
+
+async def orm_get_timeslots_page(
+    session: AsyncSession,
+    *,
+    service_id: int,
+    page: int = 1,
+    per_page: int = 10,
+    mode: int = 0,  # 0 free, 1 booked, 2 all
+) -> Page[TimeSlot]:
+    stmt = select(TimeSlot).where(TimeSlot.service_id == service_id)
+
+    if mode == 0:
+        stmt = stmt.where(TimeSlot.is_active == True, TimeSlot.is_booked == False)  # noqa: E712
+    elif mode == 1:
+        stmt = stmt.where(TimeSlot.is_active == True, TimeSlot.is_booked == True)   # noqa: E712
+    else:
+        # mode == 2: all
+        pass
+
+    stmt = stmt.order_by(TimeSlot.day.asc(), TimeSlot.start_time.asc())
+    return await paginate(session, stmt, page=page, per_page=per_page)
+
+
+
+async def orm_set_timeslot_booked(session: AsyncSession, slot_id: int, booked: bool) -> None:
+    await session.execute(
+        update(TimeSlot).where(TimeSlot.id == slot_id).values(is_booked=booked)
+    )
+    await session.commit()
+
+
+async def orm_add_timeslot(
+    session: AsyncSession,
+    *,
+    service_id: int,
+    day: date,
+    start_time: time,
+) -> TimeSlot:
+    obj = TimeSlot(service_id=service_id, day=day, start_time=start_time, is_active=True, is_booked=False)
+    session.add(obj)
+    try:
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        raise
+    await session.refresh(obj)
+    return obj
+
+
+async def orm_get_timeslots_days(
+    session: AsyncSession,
+    *,
+    service_id: int,
+    include_inactive: bool = False,
+    include_booked: bool = False,
+) -> list[date]:
+    stmt = select(TimeSlot.day).where(TimeSlot.service_id == service_id)
+
+    if not include_inactive:
+        stmt = stmt.where(TimeSlot.is_active == True)  # noqa: E712
+    if not include_booked:
+        stmt = stmt.where(TimeSlot.is_booked == False)  # noqa: E712
+
+    stmt = stmt.group_by(TimeSlot.day).order_by(TimeSlot.day.asc())
+    res = await session.execute(stmt)
+    return list(res.scalars().all())
+
+
+async def orm_get_timeslots_by_day(
+    session: AsyncSession,
+    *,
+    service_id: int,
+    day: date,
+    include_inactive: bool = False,
+    include_booked: bool = False,
+) -> list[TimeSlot]:
+    stmt = select(TimeSlot).where(
+        TimeSlot.service_id == service_id,
+        TimeSlot.day == day,
+    )
+
+    if not include_inactive:
+        stmt = stmt.where(TimeSlot.is_active == True)  # noqa: E712
+    if not include_booked:
+        stmt = stmt.where(TimeSlot.is_booked == False)  # noqa: E712
+
+    stmt = stmt.order_by(TimeSlot.start_time.asc())
+    res = await session.execute(stmt)
+    return list(res.scalars().all())
+
+
+async def orm_get_timeslot(session: AsyncSession, slot_id: int) -> TimeSlot | None:
+    res = await session.execute(select(TimeSlot).where(TimeSlot.id == slot_id))
+    return res.scalar_one_or_none()
+
+
+async def orm_toggle_timeslot_active(session: AsyncSession, slot_id: int) -> None:
+    slot = await orm_get_timeslot(session, slot_id)
+    if not slot:
+        return
+    await session.execute(
+        update(TimeSlot).where(TimeSlot.id == slot_id).values(is_active=not slot.is_active)
+    )
+    await session.commit()
+
+
+async def orm_delete_timeslot(session: AsyncSession, slot_id: int) -> None:
+    await session.execute(delete(TimeSlot).where(TimeSlot.id == slot_id))
+    await session.commit()
+
+
+async def orm_update_timeslot_datetime(
+    session: AsyncSession,
+    *,
+    slot_id: int,
+    day: date,
+    start_time: time,
+) -> bool:
+    try:
+        result = cast(
+            CursorResult[Any],
+            await session.execute(
+                update(TimeSlot)
+                .where(TimeSlot.id == slot_id)
+                .values(day=day, start_time=start_time)
+            ),
+        )
+        if (result.rowcount or 0) != 1:
+            await session.rollback()
+            return False
+        await session.commit()
+        return True
+    except Exception:
+        await session.rollback()
+        raise
+
+
+async def orm_slot_has_bookings(session: AsyncSession, slot_id: int) -> bool:
+    stmt = select(func.count()).where(Booking.slot_id == slot_id)
+    count = int((await session.execute(stmt)).scalar_one())
+    return count > 0
+
+
+async def orm_release_slot_and_cancel_bookings(session: AsyncSession, slot_id: int) -> int:
+    """
+    Освобождает слот и переводит активные записи по нему в cancelled_by_admin.
+    Возвращает количество отменённых записей.
+    """
+    try:
+        booking_result = cast(
+            CursorResult[Any],
+            await session.execute(
+                update(Booking)
+                .where(
+                    Booking.slot_id == slot_id,
+                    Booking.status.in_(ACTIVE_BOOKING_STATUSES),
+                )
+                .values(status="cancelled_by_admin")
+            ),
+        )
+        cancelled = int(booking_result.rowcount or 0)
+
+        await session.execute(
+            update(TimeSlot).where(TimeSlot.id == slot_id).values(is_booked=False)
+        )
+        await session.commit()
+        return cancelled
+    except Exception:
+        await session.rollback()
+        raise
+
+
+# ----------------------------
+# BOOKING (reserve slot)
+# ----------------------------
+
+async def orm_create_booking_for_slot(
+    session: AsyncSession,
+    *,
+    tg_id: int,
+    slot_id: int,
+    customer_name: str | None = None,
+    customer_phone: str | None = None,
+) -> Booking | None:
+    """
+    Атомарно резервирует слот и создаёт Booking.
+    Возвращает None если слот уже занят/неактивен.
+    """
+    # Сначала узнаём service_id слота. Если слота нет — выходим.
+    slot = await orm_get_timeslot(session, slot_id)
+    if not slot:
+        return None
+
+    try:
+        # Критический момент: бронь только если слот ещё активен и свободен.
+        reserve_result = cast(
+            CursorResult[Any],
+            await session.execute(
+                update(TimeSlot)
+                .where(
+                    TimeSlot.id == slot_id,
+                    TimeSlot.is_active == True,   # noqa: E712
+                    TimeSlot.is_booked == False,  # noqa: E712
+                )
+                .values(is_booked=True)
+            ),
+        )
+        if (reserve_result.rowcount or 0) != 1:
+            await session.rollback()
+            return None
+
+        booking = Booking(
+            tg_id=tg_id,
+            service_id=slot.service_id,
+            slot_id=slot.id,
+            customer_name=customer_name,
+            customer_phone=customer_phone,
+            status="new",
+        )
+        session.add(booking)
+        await session.commit()
+        await session.refresh(booking)
+        return booking
+    except Exception:
+        await session.rollback()
+        raise

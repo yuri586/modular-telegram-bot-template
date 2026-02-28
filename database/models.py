@@ -11,9 +11,12 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    Date,
+    Time,
+    UniqueConstraint
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
-
+from datetime import date, time
 
 class Base(DeclarativeBase):
     __abstract__ = True
@@ -113,3 +116,55 @@ class Product(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     photo: Mapped[str | None] = mapped_column(String(150), nullable=True)
+
+class Service(Base):
+    __tablename__ = "services"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    title: Mapped[str] = mapped_column(String(150), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    is_active: Mapped[bool] = mapped_column(default=True)
+
+
+class Booking(Base):
+    __tablename__ = "bookings"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+
+    tg_id: Mapped[int] = mapped_column(BigInteger, index=True, nullable=False)
+    service_id: Mapped[int] = mapped_column(ForeignKey("services.id"), nullable=False)
+    slot_id: Mapped[int | None] = mapped_column(ForeignKey("time_slots.id"), nullable=True, index=True)
+
+    customer_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    customer_phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
+
+    status: Mapped[str] = mapped_column(String(30), default="new")
+
+    service = relationship("Service")
+    slot = relationship("TimeSlot")
+
+
+
+
+class TimeSlot(Base):
+    __tablename__ = "time_slots"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+
+    service_id: Mapped[int] = mapped_column(ForeignKey("services.id"), nullable=False, index=True)
+
+    day: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    start_time: Mapped[time] = mapped_column(Time, nullable=False)
+
+    # слоты можно выключать без удаления
+    is_active: Mapped[bool] = mapped_column(default=True)
+
+    # занятость (чтобы не ловить гонки)
+    is_booked: Mapped[bool] = mapped_column(default=False)
+
+    service = relationship("Service")
+
+    __table_args__ = (
+        UniqueConstraint("service_id", "day", "start_time", name="uq_service_day_time"),
+    )

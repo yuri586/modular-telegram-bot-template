@@ -1,0 +1,567 @@
+# plugins/booking/handlers_admin_timeslots.py
+from __future__ import annotations
+
+import logging
+from datetime import date, datetime, time
+
+from aiogram import F, Router, types
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.filters import Command, StateFilter
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from database.orm_query import (
+    orm_add_timeslot,
+    orm_delete_timeslot,
+    orm_get_service,
+    orm_get_services,
+    orm_get_timeslot,
+    orm_get_timeslots_page,
+    orm_release_slot_and_cancel_bookings,
+    orm_slot_has_bookings,
+    orm_toggle_timeslot_active,
+    orm_update_timeslot_datetime,
+)
+from filters.chat_types import ChatTypeFilter, IsAdmin
+from keyboards.admin_reply import ADMIN_KB
+from keyboards.inline import (
+    SlotAdminCB,
+    kb_admin_services_for_slots,
+    kb_admin_timeslot_card,
+    kb_admin_timeslots,
+)
+
+logger = logging.getLogger(__name__)
+
+timeslots_admin_router = Router()
+timeslots_admin_router.message.filter(ChatTypeFilter(["private"]), IsAdmin())
+timeslots_admin_router.callback_query.filter(IsAdmin())
+
+
+class AddSlotFSM(StatesGroup):
+    day = State()
+    start_time = State()
+
+
+class EditSlotFSM(StatesGroup):
+    day = State()
+    start_time = State()
+
+
+def _parse_day_text(raw: str) -> date | None:
+    try:
+        return date.fromisoformat(raw.strip())
+    except Exception:
+        return None
+
+
+def _parse_time_text(raw: str) -> time | None:
+    try:
+        hh_s, mm_s = raw.strip().split(":")
+        return time(hour=int(hh_s), minute=int(mm_s))
+    except Exception:
+        return None
+
+
+def _slot_in_past(day: date, start_time: time) -> bool:
+    return datetime.combine(day, start_time) < datetime.now()
+
+
+def _parse_slot_cmd(text: str) -> tuple[int, date, time] | None:
+    parts = (text or "").split()
+    if len(parts) != 4:
+        return None
+    _, service_id_s, day_s, time_s = parts
+    try:
+        service_id = int(service_id_s)
+    except ValueError:
+        return None
+
+    day = _parse_day_text(day_s)
+    slot_time = _parse_time_text(time_s)
+    if not day or not slot_time:
+        return None
+    return service_id, day, slot_time
+
+
+def _slot_status(is_active: bool, is_booked: bool) -> str:
+    if is_booked:
+        return "🚫 занят"
+    if is_active:
+        return "✅ свободен"
+    return "⏸️ выключен"
+
+
+def _slot_card_text(*, service_title: str, slot_day: date, slot_time: time, is_active: bool, is_booked: bool) -> str:
+    return (
+        f"<b>Слот</b>\n"
+        f"Услуга: {service_title}\n"
+        f"Дата: {slot_day.isoformat()}\n"
+        f"Время: {slot_time.strftime('%H:%M')}\n"
+        f"Статус: {_slot_status(is_active, is_booked)}"
+    )
+
+
+async def _edit_or_send(msg: types.Message, *, text: str, kb: types.InlineKeyboardMarkup | None) -> None:
+    try:
+        if msg.photo:
+            await msg.edit_caption(caption=text, reply_markup=kb)
+        else:
+            await msg.edit_text(text=text, reply_markup=kb)
+    except TelegramBadRequest:
+        await msg.answer(text, reply_markup=kb)
+
+
+async def _show_slots_list(
+    msg: types.Message,
+    *,
+    session: AsyncSession,
+    service_id: int,
+    page_num: int,
+    mode: int,
+) -> None:
+    page = await orm_get_timeslots_page(
+        session,
+        service_id=service_id,
+        page=page_num,
+        per_page=10,
+        mode=mode,
+    )
+    service = await orm_get_service(session, service_id)
+    service_title = service.title if service else f"#{service_id}"
+    text = f"🕒 Слоты: {service_title}\nСтр. {page.page}/{page.pages}"
+    await _edit_or_send(msg, text=text, kb=kb_admin_timeslots(service_id, page, mode=mode))
+
+
+async def _show_slot_card(
+    msg: types.Message,
+    *,
+    session: AsyncSession,
+    service_id: int,
+    slot_id: int,
+    page_num: int,
+    mode: int,
+) -> bool:
+    slot = await orm_get_timeslot(session, slot_id)
+    if not slot:
+        return False
+
+    service = await orm_get_service(session, service_id)
+    service_title = service.title if service else f"#{service_id}"
+
+    text = _slot_card_text(
+        service_title=service_title,
+        slot_day=slot.day,
+        slot_time=slot.start_time,
+        is_active=slot.is_active,
+        is_booked=slot.is_booked,
+    )
+    kb = kb_admin_timeslot_card(
+        service_id,
+        slot.id,
+        p=page_num,
+        mode=mode,
+        is_active=slot.is_active,
+        is_booked=slot.is_booked,
+    )
+    await _edit_or_send(msg, text=text, kb=kb)
+    return True
+
+
+@timeslots_admin_router.message(F.text == "Слоты")
+async def slots_entry(message: types.Message, session: AsyncSession):
+    services = await orm_get_services(session, include_inactive=True)
+    if not services:
+        await message.answer("Сначала добавь услуги (Админ → Услуги).", reply_markup=ADMIN_KB)
+        return
+
+    await message.answer("🕒 Слоты → выбери услугу:", reply_markup=kb_admin_services_for_slots(services))
+
+
+@timeslots_admin_router.callback_query(SlotAdminCB.filter())
+async def slots_callbacks(
+    call: types.CallbackQuery,
+    callback_data: SlotAdminCB,
+    session: AsyncSession,
+    state: FSMContext,
+):
+    msg = call.message
+    if not isinstance(msg, types.Message):
+        await call.answer()
+        return
+
+    action = callback_data.action
+    mode = int(callback_data.mode or 0)
+
+    if action == "home":
+        await call.answer()
+        await msg.answer("Админ-панель:", reply_markup=ADMIN_KB)
+        return
+
+    if action == "services":
+        services = await orm_get_services(session, include_inactive=True)
+        await call.answer()
+        await _edit_or_send(msg, text="🕒 Слоты → выбери услугу:", kb=kb_admin_services_for_slots(services))
+        return
+
+    if action == "mode":
+        if not callback_data.service:
+            await call.answer("Нет service", show_alert=True)
+            return
+        new_mode = (mode + 1) % 3
+        await call.answer()
+        await _show_slots_list(
+            msg,
+            session=session,
+            service_id=callback_data.service,
+            page_num=callback_data.p,
+            mode=new_mode,
+        )
+        return
+
+    if action == "list":
+        if not callback_data.service:
+            await call.answer("Нет service", show_alert=True)
+            return
+        await call.answer()
+        await _show_slots_list(
+            msg,
+            session=session,
+            service_id=callback_data.service,
+            page_num=callback_data.p,
+            mode=mode,
+        )
+        return
+
+    if action == "add":
+        if not callback_data.service:
+            await call.answer("Нет service", show_alert=True)
+            return
+
+        service = await orm_get_service(session, callback_data.service)
+        if not service:
+            await call.answer("Услуга не найдена", show_alert=True)
+            return
+
+        await state.clear()
+        await state.update_data(
+            service_id=service.id,
+            mode=mode,
+            p=callback_data.p or 1,
+        )
+        await state.set_state(AddSlotFSM.day)
+
+        await call.answer()
+        await msg.answer(
+            f"➕ Добавление слота для услуги: <b>{service.title}</b>\n\n"
+            "Шаг 1/2: введи дату в формате YYYY-MM-DD\n"
+            "Пример: 2026-03-01\n"
+            "Команда /отмена — выйти из режима добавления.",
+            reply_markup=types.ReplyKeyboardRemove(),
+        )
+        return
+
+    if action == "open":
+        if not callback_data.service or not callback_data.slot:
+            await call.answer("Нет данных", show_alert=True)
+            return
+        ok = await _show_slot_card(
+            msg,
+            session=session,
+            service_id=callback_data.service,
+            slot_id=callback_data.slot,
+            page_num=callback_data.p,
+            mode=mode,
+        )
+        if not ok:
+            await call.answer("Слот не найден", show_alert=True)
+            return
+        await call.answer()
+        return
+
+    if action == "edit":
+        if not callback_data.service or not callback_data.slot:
+            await call.answer("Нет данных", show_alert=True)
+            return
+
+        slot = await orm_get_timeslot(session, callback_data.slot)
+        if not slot:
+            await call.answer("Слот не найден", show_alert=True)
+            return
+
+        service = await orm_get_service(session, callback_data.service)
+        service_title = service.title if service else f"#{callback_data.service}"
+
+        await state.clear()
+        await state.update_data(
+            service_id=callback_data.service,
+            slot_id=slot.id,
+            p=callback_data.p,
+            mode=mode,
+            old_day=slot.day.isoformat(),
+            old_time=slot.start_time.strftime("%H:%M"),
+        )
+        await state.set_state(EditSlotFSM.day)
+
+        await call.answer()
+        await msg.answer(
+            f"✏️ Редактирование слота ({service_title})\n"
+            f"Текущие: {slot.day.isoformat()} {slot.start_time.strftime('%H:%M')}\n\n"
+            "Шаг 1/2: введи новую дату YYYY-MM-DD.\n"
+            "'.' — оставить старую дату, /отмена — выйти.",
+            reply_markup=types.ReplyKeyboardRemove(),
+        )
+        return
+
+    if action == "toggle_active":
+        if not callback_data.service or not callback_data.slot:
+            await call.answer("Нет данных", show_alert=True)
+            return
+
+        await orm_toggle_timeslot_active(session, callback_data.slot)
+        await call.answer("Готово ✅")
+
+        await _show_slot_card(
+            msg,
+            session=session,
+            service_id=callback_data.service,
+            slot_id=callback_data.slot,
+            page_num=callback_data.p,
+            mode=mode,
+        )
+        return
+
+    if action == "free":
+        if not callback_data.slot:
+            await call.answer("Нет slot", show_alert=True)
+            return
+
+        cancelled = await orm_release_slot_and_cancel_bookings(session, callback_data.slot)
+        await call.answer(f"Слот освобождён ✅ (отменено записей: {cancelled})")
+
+        slot = await orm_get_timeslot(session, callback_data.slot)
+        if not slot:
+            return
+        await _show_slot_card(
+            msg,
+            session=session,
+            service_id=callback_data.service or slot.service_id,
+            slot_id=slot.id,
+            page_num=callback_data.p,
+            mode=mode,
+        )
+        return
+
+    if action == "del":
+        if not callback_data.service or not callback_data.slot:
+            await call.answer("Нет данных", show_alert=True)
+            return
+
+        has_bookings = await orm_slot_has_bookings(session, callback_data.slot)
+        if has_bookings:
+            await call.answer(
+                "Нельзя удалить слот: по нему есть записи. Выключи слот или освободи его.",
+                show_alert=True,
+            )
+            return
+
+        await orm_delete_timeslot(session, callback_data.slot)
+        await call.answer("Удалено ✅")
+        await _show_slots_list(
+            msg,
+            session=session,
+            service_id=callback_data.service,
+            page_num=callback_data.p,
+            mode=mode,
+        )
+        return
+
+    await call.answer("Неизвестное действие", show_alert=True)
+
+
+@timeslots_admin_router.message(AddSlotFSM.day, F.text)
+async def add_slot_day_step(message: types.Message, state: FSMContext):
+    raw = (message.text or "").strip()
+    day = _parse_day_text(raw)
+    if not day:
+        await message.answer("Неверная дата. Формат: YYYY-MM-DD. Пример: 2026-03-01")
+        return
+    if day < date.today():
+        await message.answer("Нельзя создать слот в прошлом. Введи актуальную дату.")
+        return
+
+    await state.update_data(day=day.isoformat())
+    await state.set_state(AddSlotFSM.start_time)
+    await message.answer("Шаг 2/2: введи время в формате HH:MM. Пример: 10:30")
+
+
+@timeslots_admin_router.message(AddSlotFSM.start_time, F.text)
+async def add_slot_time_step(message: types.Message, state: FSMContext, session: AsyncSession):
+    slot_time = _parse_time_text(message.text or "")
+    if not slot_time:
+        await message.answer("Неверное время. Формат: HH:MM. Пример: 10:30")
+        return
+
+    data = await state.get_data()
+    service_id = int(data["service_id"])
+    day = date.fromisoformat(str(data["day"]))
+
+    if _slot_in_past(day, slot_time):
+        await message.answer("Слот в прошлом. Выбери другое время.")
+        return
+
+    try:
+        slot = await orm_add_timeslot(session, service_id=service_id, day=day, start_time=slot_time)
+    except Exception as e:
+        logger.warning("Add slot failed: %s", e)
+        await message.answer("Не удалось добавить слот (возможно, уже есть такой).")
+        return
+
+    await state.clear()
+    await message.answer(
+        f"✅ Слот добавлен: {slot.day.isoformat()} {slot.start_time.strftime('%H:%M')}",
+        reply_markup=ADMIN_KB,
+    )
+
+    page = await orm_get_timeslots_page(session, service_id=service_id, page=1, per_page=10, mode=0)
+    service = await orm_get_service(session, service_id)
+    service_title = service.title if service else f"#{service_id}"
+    await message.answer(
+        f"🕒 Слоты: {service_title}\nСтр. {page.page}/{page.pages}",
+        reply_markup=kb_admin_timeslots(service_id, page, mode=0),
+    )
+
+
+@timeslots_admin_router.message(EditSlotFSM.day, F.text)
+async def edit_slot_day_step(message: types.Message, state: FSMContext):
+    data = await state.get_data()
+    raw = (message.text or "").strip()
+
+    if raw == ".":
+        day = date.fromisoformat(str(data["old_day"]))
+    else:
+        day = _parse_day_text(raw)
+        if not day:
+            await message.answer("Неверная дата. Формат: YYYY-MM-DD или '.'")
+            return
+        if day < date.today():
+            await message.answer("Нельзя поставить дату в прошлом.")
+            return
+
+    await state.update_data(day=day.isoformat())
+    await state.set_state(EditSlotFSM.start_time)
+    await message.answer("Шаг 2/2: введи время HH:MM, или '.' чтобы оставить старое.")
+
+
+@timeslots_admin_router.message(EditSlotFSM.start_time, F.text)
+async def edit_slot_time_step(message: types.Message, state: FSMContext, session: AsyncSession):
+    data = await state.get_data()
+    raw = (message.text or "").strip()
+
+    if raw == ".":
+        slot_time = _parse_time_text(str(data["old_time"]))
+        if not slot_time:
+            await message.answer("Не удалось взять старое время. Введи HH:MM.")
+            return
+    else:
+        slot_time = _parse_time_text(raw)
+        if not slot_time:
+            await message.answer("Неверное время. Формат: HH:MM или '.'")
+            return
+
+    day = date.fromisoformat(str(data["day"]))
+    if _slot_in_past(day, slot_time):
+        await message.answer("Слот в прошлом. Выбери другое время.")
+        return
+
+    slot_id = int(data["slot_id"])
+    service_id = int(data["service_id"])
+    page_num = int(data.get("p", 1) or 1)
+    mode = int(data.get("mode", 0) or 0)
+
+    try:
+        updated = await orm_update_timeslot_datetime(
+            session,
+            slot_id=slot_id,
+            day=day,
+            start_time=slot_time,
+        )
+    except Exception as e:
+        logger.warning("Update slot failed: %s", e)
+        await message.answer("Не удалось обновить слот (возможно, уже есть такой).")
+        return
+
+    if not updated:
+        await message.answer("Слот не найден.")
+        return
+
+    await state.clear()
+    await message.answer("✅ Слот обновлён.", reply_markup=ADMIN_KB)
+
+    slot = await orm_get_timeslot(session, slot_id)
+    if not slot:
+        await message.answer("Слот не найден.")
+        return
+
+    service = await orm_get_service(session, service_id)
+    service_title = service.title if service else f"#{service_id}"
+    await message.answer(
+        _slot_card_text(
+            service_title=service_title,
+            slot_day=slot.day,
+            slot_time=slot.start_time,
+            is_active=slot.is_active,
+            is_booked=slot.is_booked,
+        ),
+        reply_markup=kb_admin_timeslot_card(
+            service_id,
+            slot.id,
+            p=page_num,
+            mode=mode,
+            is_active=slot.is_active,
+            is_booked=slot.is_booked,
+        ),
+    )
+
+
+@timeslots_admin_router.message(StateFilter("*"), Command("отмена"))
+@timeslots_admin_router.message(StateFilter("*"), F.text.casefold() == "отмена")
+async def slot_cancel(message: types.Message, state: FSMContext):
+    if await state.get_state() is None:
+        return
+    await state.clear()
+    await message.answer("Ок, отменено.", reply_markup=ADMIN_KB)
+
+
+@timeslots_admin_router.message(Command("slot"))
+async def add_slot_cmd(message: types.Message, session: AsyncSession):
+    parsed = _parse_slot_cmd(message.text or "")
+    if not parsed:
+        await message.answer(
+            "Формат:\n<pre>/slot SERVICE_ID YYYY-MM-DD HH:MM</pre>\n"
+            "Пример:\n<pre>/slot 1 2026-03-01 10:30</pre>"
+        )
+        return
+
+    service_id, day, slot_time = parsed
+
+    service = await orm_get_service(session, service_id)
+    if not service:
+        await message.answer(f"Нет такой услуги: {service_id}.")
+        return
+
+    if _slot_in_past(day, slot_time):
+        await message.answer("Нельзя добавить слот в прошлом.")
+        return
+
+    try:
+        slot = await orm_add_timeslot(session, service_id=service_id, day=day, start_time=slot_time)
+    except Exception as e:
+        logger.warning("Add slot failed: %s", e)
+        await message.answer("Не удалось добавить слот (возможно, уже есть такой).")
+        return
+
+    await message.answer(
+        f"✅ Слот добавлен: service={service_id} {slot.day.isoformat()} {slot.start_time.strftime('%H:%M')}"
+    )
