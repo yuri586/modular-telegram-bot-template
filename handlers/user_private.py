@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database.orm_query import (
     orm_get_or_create_user,
     orm_get_sections,
+    orm_get_section,
     orm_get_banner,
     orm_get_items_page,
     orm_get_item,
@@ -160,11 +161,13 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
                 await call.answer("Нет section id", show_alert=True)
                 return
 
+            section = await orm_get_section(session, section_id)
+            section_title = section.title if section else f"Раздел #{section_id}"
             page_num = callback_data.p or 1
             page = await orm_get_items_page(session, section_id=section_id, page=page_num, per_page=6)
 
             if not page.items:
-                text = "Пока пусто. (Добавь элементы ContentItem в этот раздел)"
+                text = f"Пока пусто в разделе «{section_title}»."
                 kb = get_inline_buttons(
                     btns={
                         "⬅️ К разделам": MenuCB(level=1, page="sections").pack(),
@@ -180,7 +183,7 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
                 await call.answer()
                 return
 
-            text = f"🧩 Элементы раздела #{section_id}\nСтр. {page.page}/{page.pages}"
+            text = f"🧩 {section_title}\nСтр. {page.page}/{page.pages}"
             kb = kb_items_list(section_id, page)
 
             if msg.photo:

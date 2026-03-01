@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from decimal import Decimal, InvalidOperation
 
-from aiogram import F, Router, types
+from aiogram import Bot, F, Router, types
 from aiogram.filters import Command, StateFilter
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
@@ -14,17 +14,22 @@ from filters.chat_types import ChatTypeFilter, IsAdmin
 from keyboards.admin_reply import ADMIN_KB  # твоя основная админ reply-клава
 from keyboards.inline import (
     ServiceAdminCB,
+    kb_admin_timeslots,
     kb_services_admin_list,
     kb_service_admin_card,
+    kb_service_admin_purge_confirm,
 )
 from database.orm_query import (
     orm_add_service,
     orm_delete_service,
+    orm_get_active_booking_tg_ids_by_service,
     orm_get_service,
+    orm_get_service_dependency_stats,
     orm_get_services,
+    orm_get_timeslots_page,
+    orm_purge_service_with_dependencies,
     orm_toggle_service_active,
     orm_update_service,
-    orm_service_has_dependencies,
 )
 
 logger = logging.getLogger(__name__)
@@ -74,9 +79,42 @@ async def _show_services_list(message: types.Message, session: AsyncSession, *, 
     await message.answer(text, reply_markup=kb)
 
 
-@services_admin_router.message(Command("admin"))
-async def admin_home(message: types.Message):
-    await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
+def _service_card_text(
+    *,
+    title: str,
+    description: str | None,
+    price: Decimal | None,
+    slots_count: int,
+    bookings_count: int,
+    active_bookings_count: int,
+) -> str:
+    return (
+        f"<b>{title}</b>\n\n"
+        f"{(description or '').strip()}\n\n"
+        f"Цена: {_format_price(price)}\n\n"
+        f"Зависимости:\n"
+        f"Слоты: {slots_count}\n"
+        f"Записи: {bookings_count} (активные: {active_bookings_count})"
+    ).strip()
+
+
+async def _notify_users_about_service_cleanup(
+    bot: Bot,
+    tg_ids: list[int],
+    *,
+    service_title: str,
+) -> None:
+    if not tg_ids:
+        return
+    text = (
+        "ℹ️ Запись отменена администратором.\n\n"
+        f"Причина: услуга «{service_title}» удалена или переоформлена."
+    )
+    for tg_id in tg_ids:
+        try:
+            await bot.send_message(chat_id=tg_id, text=text)
+        except Exception as e:
+            logger.warning("Service cleanup notify failed for %s: %s", tg_id, e)
 
 
 @services_admin_router.message(F.text == "Услуги")
@@ -97,6 +135,7 @@ async def services_callbacks(
     callback_data: ServiceAdminCB,
     session: AsyncSession,
     state: FSMContext,
+    bot: Bot,
 ):
     msg = call.message
     if not isinstance(msg, types.Message):
@@ -117,13 +156,17 @@ async def services_callbacks(
             await call.answer("Не найдено", show_alert=True)
             return
 
-        text = (
-            f"<b>{s.title}</b>\n\n"
-            f"{(s.description or '').strip()}\n\n"
-            f"Цена: {_format_price(s.price)}"
-        ).strip()
-
-        
+        slots_count, bookings_count, active_bookings_count = await orm_get_service_dependency_stats(
+            session, s.id
+        )
+        text = _service_card_text(
+            title=s.title,
+            description=s.description,
+            price=s.price,
+            slots_count=slots_count,
+            bookings_count=bookings_count,
+            active_bookings_count=active_bookings_count,
+        )
         await _edit_or_send(
             msg,
             text=text,
@@ -137,11 +180,17 @@ async def services_callbacks(
         s = await orm_get_service(session, callback_data.service_id)
         await call.answer("Готово ✅")
         if s:
-            text = (
-                f"<b>{s.title}</b>\n\n"
-                f"{(s.description or '').strip()}\n\n"
-                f"Цена: {_format_price(s.price)}"
-            ).strip()
+            slots_count, bookings_count, active_bookings_count = await orm_get_service_dependency_stats(
+                session, s.id
+            )
+            text = _service_card_text(
+                title=s.title,
+                description=s.description,
+                price=s.price,
+                slots_count=slots_count,
+                bookings_count=bookings_count,
+                active_bookings_count=active_bookings_count,
+            )
             await _edit_or_send(
                 msg,
                 text=text,
@@ -149,17 +198,159 @@ async def services_callbacks(
             )
         return
 
+    if callback_data.action == "slots" and callback_data.service_id:
+        s = await orm_get_service(session, callback_data.service_id)
+        if not s:
+            await call.answer("Услуга не найдена", show_alert=True)
+            return
+        page = await orm_get_timeslots_page(
+            session,
+            service_id=s.id,
+            page=1,
+            per_page=10,
+            mode=2,
+        )
+        await _edit_or_send(
+            msg,
+            text=f"🕒 Слоты: {s.title}\nСтр. {page.page}/{page.pages}",
+            kb=kb_admin_timeslots(s.id, page, mode=2),
+        )
+        await call.answer()
+        return
+
     if callback_data.action == "del" and callback_data.service_id:
-        has_deps = await orm_service_has_dependencies(session, callback_data.service_id)
-        if has_deps:
+        s = await orm_get_service(session, callback_data.service_id)
+        if not s:
+            await call.answer("Не найдено", show_alert=True)
+            return
+        slots_count, bookings_count, active_bookings_count = await orm_get_service_dependency_stats(
+            session, s.id
+        )
+        if slots_count > 0 or bookings_count > 0:
             await call.answer(
-                "Нельзя удалить услугу: есть слоты или записи. Сначала выключи/очисти их.",
+                (
+                    "Нельзя удалить без очистки.\n"
+                    f"Слоты: {slots_count}, записи: {bookings_count}.\n"
+                    "Используй кнопку «🧹 Удалить с очисткой»."
+                ),
                 show_alert=True,
+            )
+            await _edit_or_send(
+                msg,
+                text=_service_card_text(
+                    title=s.title,
+                    description=s.description,
+                    price=s.price,
+                    slots_count=slots_count,
+                    bookings_count=bookings_count,
+                    active_bookings_count=active_bookings_count,
+                ),
+                kb=kb_service_admin_card(s.id, is_active=s.is_active, show=show),
             )
             return
 
         await orm_delete_service(session, callback_data.service_id)
         await call.answer("Удалено ✅")
+
+        services = await orm_get_services(session, include_inactive=bool(show))
+        await _edit_or_send(msg, text="🧾 Услуги:", kb=kb_services_admin_list(services, show=show))
+        return
+    
+    if callback_data.action == "purge_ask" and callback_data.service_id:
+        s = await orm_get_service(session, callback_data.service_id)
+        if not s:
+            await call.answer("Не найдено", show_alert=True)
+            return
+
+        slots_count, bookings_count, active_bookings_count = await orm_get_service_dependency_stats(
+            session, s.id
+        )
+
+        text = (
+            "⚠️ Удаление услуги с очисткой\n\n"
+            f"Услуга: «{s.title}»\n\n"
+            "Будет удалено:\n"
+            f"• слотов: {slots_count}\n"
+            f"• записей: {bookings_count}\n"
+            f"• активных записей: {active_bookings_count}\n\n"
+            "Это действие необратимо."
+        )
+
+        await _edit_or_send(
+            msg,
+            text=text,
+            kb=kb_service_admin_purge_confirm(s.id, show=show),
+        )
+        await call.answer()
+        return
+
+    if callback_data.action == "purge_do" and callback_data.service_id:
+        s = await orm_get_service(session, callback_data.service_id)
+        if not s:
+            await call.answer("Не найдено", show_alert=True)
+            return
+
+        
+
+        ok, deleted_slots, deleted_bookings = await orm_purge_service_with_dependencies(
+            session,
+            service_id=s.id,
+        )
+        if ok:
+            await session.commit()
+            await call.answer(f"✅ Удалено: слотов {deleted_slots}, записей {deleted_bookings}")
+        else:
+            await call.answer("❌ Не удалось удалить", show_alert=True)
+            return
+
+        services = await orm_get_services(session, include_inactive=bool(show))
+        await _edit_or_send(msg, text="🧾 Услуги:", kb=kb_services_admin_list(services, show=show))
+        return
+
+    if callback_data.action == "purge_ask" and callback_data.service_id:
+        s = await orm_get_service(session, callback_data.service_id)
+        if not s:
+            await call.answer("Не найдено", show_alert=True)
+            return
+        slots_count, bookings_count, active_bookings_count = await orm_get_service_dependency_stats(
+            session, s.id
+        )
+        text = (
+            _service_card_text(
+                title=s.title,
+                description=s.description,
+                price=s.price,
+                slots_count=slots_count,
+                bookings_count=bookings_count,
+                active_bookings_count=active_bookings_count,
+            )
+            + "\n\n⚠️ Будут удалены услуга, все её слоты и все записи по этой услуге."
+        )
+        await _edit_or_send(
+            msg,
+            text=text,
+            kb=kb_service_admin_purge_confirm(s.id, show=show),
+        )
+        await call.answer()
+        return
+
+    if callback_data.action == "purge_do" and callback_data.service_id:
+        s = await orm_get_service(session, callback_data.service_id)
+        if not s:
+            await call.answer("Услуга уже удалена", show_alert=True)
+            return
+
+        tg_ids = await orm_get_active_booking_tg_ids_by_service(session, s.id)
+        ok, deleted_slots, deleted_bookings = await orm_purge_service_with_dependencies(session, s.id)
+        if not ok:
+            await call.answer("Не удалось удалить услугу", show_alert=True)
+            return
+
+        await _notify_users_about_service_cleanup(bot, tg_ids, service_title=s.title)
+        await call.answer(
+            f"Удалено ✅ Слотов: {deleted_slots}, записей: {deleted_bookings}",
+            show_alert=True,
+        )
 
         services = await orm_get_services(session, include_inactive=bool(show))
         await _edit_or_send(msg, text="🧾 Услуги:", kb=kb_services_admin_list(services, show=show))
@@ -323,4 +514,3 @@ async def svc_cancel(message: types.Message, state: FSMContext):
         return
     await state.clear()
     await message.answer("Ок, отменено.", reply_markup=ADMIN_KB)
-

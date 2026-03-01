@@ -18,6 +18,12 @@ Create a new revision:
 alembic revision -m "describe change"
 ```
 
+## Seed Demo Data
+
+```bash
+python -m database.seed
+```
+
 ## Tests
 
 ```bash

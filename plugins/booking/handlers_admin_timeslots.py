@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from datetime import date, datetime, time
 
-from aiogram import F, Router, types
+from aiogram import Bot, F, Router, types
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
@@ -14,9 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database.orm_query import (
     orm_add_timeslot,
     orm_delete_timeslot,
+    orm_get_active_booking_tg_ids_by_slot,
     orm_get_service,
     orm_get_services,
     orm_get_timeslot,
+    orm_purge_slot_with_bookings,
     orm_get_timeslots_page,
     orm_release_slot_and_cancel_bookings,
     orm_slot_has_bookings,
@@ -29,6 +31,7 @@ from keyboards.inline import (
     SlotAdminCB,
     kb_admin_services_for_slots,
     kb_admin_timeslot_card,
+    kb_admin_timeslot_purge_confirm,
     kb_admin_timeslots,
 )
 
@@ -146,6 +149,7 @@ async def _show_slot_card(
     slot = await orm_get_timeslot(session, slot_id)
     if not slot:
         return False
+    has_bookings = await orm_slot_has_bookings(session, slot.id)
 
     service = await orm_get_service(session, service_id)
     service_title = service.title if service else f"#{service_id}"
@@ -164,9 +168,34 @@ async def _show_slot_card(
         mode=mode,
         is_active=slot.is_active,
         is_booked=slot.is_booked,
+        has_bookings=has_bookings,
     )
     await _edit_or_send(msg, text=text, kb=kb)
     return True
+
+
+async def _notify_users_about_slot_cleanup(
+    bot: Bot,
+    tg_ids: list[int],
+    *,
+    service_title: str,
+    slot_day: date,
+    slot_time: time,
+) -> None:
+    if not tg_ids:
+        return
+    text = (
+        "ℹ️ Ваша запись отменена администратором.\n\n"
+        f"Услуга: {service_title}\n"
+        f"Дата: {slot_day.strftime('%d.%m.%Y')}\n"
+        f"Время: {slot_time.strftime('%H:%M')}\n"
+        "Причина: слот удалён или переоформлен."
+    )
+    for tg_id in tg_ids:
+        try:
+            await bot.send_message(chat_id=tg_id, text=text)
+        except Exception as e:
+            logger.warning("Slot cleanup notify failed for %s: %s", tg_id, e)
 
 
 @timeslots_admin_router.message(F.text == "Слоты")
@@ -185,6 +214,7 @@ async def slots_callbacks(
     callback_data: SlotAdminCB,
     session: AsyncSession,
     state: FSMContext,
+    bot: Bot,
 ):
     msg = call.message
     if not isinstance(msg, types.Message):
@@ -361,8 +391,16 @@ async def slots_callbacks(
         has_bookings = await orm_slot_has_bookings(session, callback_data.slot)
         if has_bookings:
             await call.answer(
-                "Нельзя удалить слот: по нему есть записи. Выключи слот или освободи его.",
+                "По слоту есть записи. Используй кнопку «🧹 Удалить с очисткой».",
                 show_alert=True,
+            )
+            await _show_slot_card(
+                msg,
+                session=session,
+                service_id=callback_data.service,
+                slot_id=callback_data.slot,
+                page_num=callback_data.p,
+                mode=mode,
             )
             return
 
@@ -372,6 +410,80 @@ async def slots_callbacks(
             msg,
             session=session,
             service_id=callback_data.service,
+            page_num=callback_data.p,
+            mode=mode,
+        )
+        return
+
+    if action == "purge_ask":
+        if not callback_data.slot:
+            await call.answer("Нет slot", show_alert=True)
+            return
+
+        slot = await orm_get_timeslot(session, callback_data.slot)
+        if not slot:
+            await call.answer("Слот не найден", show_alert=True)
+            return
+
+        service_id = callback_data.service or slot.service_id
+        service = await orm_get_service(session, service_id)
+        service_title = service.title if service else f"#{service_id}"
+        text = (
+            _slot_card_text(
+                service_title=service_title,
+                slot_day=slot.day,
+                slot_time=slot.start_time,
+                is_active=slot.is_active,
+                is_booked=slot.is_booked,
+            )
+            + "\n\n⚠️ Будут удалены слот и все записи по этому слоту."
+        )
+        await _edit_or_send(
+            msg,
+            text=text,
+            kb=kb_admin_timeslot_purge_confirm(
+                service_id,
+                slot.id,
+                p=callback_data.p,
+                mode=mode,
+            ),
+        )
+        await call.answer()
+        return
+
+    if action == "purge_do":
+        if not callback_data.slot:
+            await call.answer("Нет slot", show_alert=True)
+            return
+
+        slot = await orm_get_timeslot(session, callback_data.slot)
+        if not slot:
+            await call.answer("Слот уже удалён", show_alert=True)
+            return
+
+        service_id = callback_data.service or slot.service_id
+        service = await orm_get_service(session, service_id)
+        service_title = service.title if service else f"#{service_id}"
+
+        tg_ids = await orm_get_active_booking_tg_ids_by_slot(session, slot.id)
+        ok, deleted_bookings = await orm_purge_slot_with_bookings(session, slot.id)
+        if not ok:
+            await call.answer("Не удалось удалить слот", show_alert=True)
+            return
+
+        await _notify_users_about_slot_cleanup(
+            bot,
+            tg_ids,
+            service_title=service_title,
+            slot_day=slot.day,
+            slot_time=slot.start_time,
+        )
+
+        await call.answer(f"Слот удалён ✅ Записей удалено: {deleted_bookings}", show_alert=True)
+        await _show_slots_list(
+            msg,
+            session=session,
+            service_id=service_id,
             page_num=callback_data.p,
             mode=mode,
         )
@@ -506,6 +618,7 @@ async def edit_slot_time_step(message: types.Message, state: FSMContext, session
 
     service = await orm_get_service(session, service_id)
     service_title = service.title if service else f"#{service_id}"
+    has_bookings = await orm_slot_has_bookings(session, slot.id)
     await message.answer(
         _slot_card_text(
             service_title=service_title,
@@ -521,6 +634,7 @@ async def edit_slot_time_step(message: types.Message, state: FSMContext, session
             mode=mode,
             is_active=slot.is_active,
             is_booked=slot.is_booked,
+            has_bookings=has_bookings,
         ),
     )
 

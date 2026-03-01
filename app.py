@@ -73,8 +73,7 @@ if settings.ENABLE_PLUGIN_SHOP:
 # STARTUP
 # ----------------------------
 async def on_startup(bot: DebugBot) -> None:
-    from database.orm_query import orm_seed_banners
-    from common.texts_for_db import CORE_BANNERS
+    from database.seed import seed_photographer_demo
 
     if settings.RESET_DB:
         await drop_db()
@@ -85,7 +84,7 @@ async def on_startup(bot: DebugBot) -> None:
     # auto-seed только при сбросе
     if settings.RESET_DB:
         async with session_maker() as session:
-            await orm_seed_banners(session, CORE_BANNERS)
+            await seed_photographer_demo(session)
 
 
 async def main() -> None:

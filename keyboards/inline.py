@@ -49,7 +49,7 @@ def kb_level0() -> types.InlineKeyboardMarkup:
         "📅 Записаться": BookingCB(action='services').pack(),
         "📖 Мои записи": BookingCB(action="my").pack(),
         "Разделы": MenuCB(level=1, page="sections").pack(),
-        "О проекте": MenuCB(level=0, page="about").pack(),
+        "О фотографе": MenuCB(level=0, page="about").pack(),
         "Помощь": MenuCB(level=0, page="help").pack(),
         "Контакты": MenuCB(level=0, page="contacts").pack(),
     }
@@ -127,7 +127,7 @@ class AdminCB(CallbackData, prefix="ac"):
     mode: int = 0  # 0=active, 1=hidden, 2=all
 
 class SlotAdminCB(CallbackData, prefix="ts"):
-    action: str               # "services" | "list" | "mode" | "open" | "add" | "edit" | "del" | "toggle_active" | "free"
+    action: str               # "services" | "list" | "mode" | "open" | "add" | "edit" | "del" | "toggle_active" | "free" | "purge_ask" | "purge_do"
     service: int | None = None
     slot: int | None = None
     p: int = 1
@@ -142,6 +142,12 @@ def kb_admin_services_for_slots(services: list[Service]) -> types.InlineKeyboard
                 callback_data=SlotAdminCB(action="list", service=s.id, p=1, mode=0).pack(),
             )
         )
+    kb.row(
+        InlineKeyboardButton(
+            text="🧾 К карточкам услуг",
+            callback_data=ServiceAdminCB(action="list", show=1).pack(),
+        )
+    )
     kb.row(InlineKeyboardButton(text="🏠 В админ-меню", callback_data=SlotAdminCB(action="home").pack()))
     return cast(types.InlineKeyboardMarkup, kb.adjust(1).as_markup())
 
@@ -181,10 +187,25 @@ def kb_admin_timeslots(service_id: int, page: Page[TimeSlot], *, mode: int) -> t
             callback_data=SlotAdminCB(action="add", service=service_id, p=1, mode=mode).pack(),
         )
     )
-    kb.row(InlineKeyboardButton(text="⬅️ К услугам", callback_data=SlotAdminCB(action="services").pack()))
+    kb.row(
+        InlineKeyboardButton(text="⬅️ К услугам (слоты)", callback_data=SlotAdminCB(action="services").pack()),
+        InlineKeyboardButton(
+            text="🧾 К карточкам услуг",
+            callback_data=ServiceAdminCB(action="list", show=1).pack(),
+        ),
+    )
     return cast(types.InlineKeyboardMarkup, kb.as_markup())
 
-def kb_admin_timeslot_card(service_id: int, slot_id: int, *, p: int, mode: int, is_active: bool, is_booked: bool) -> types.InlineKeyboardMarkup:
+def kb_admin_timeslot_card(
+    service_id: int,
+    slot_id: int,
+    *,
+    p: int,
+    mode: int,
+    is_active: bool,
+    is_booked: bool,
+    has_bookings: bool,
+) -> types.InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
 
     kb.row(
@@ -199,11 +220,41 @@ def kb_admin_timeslot_card(service_id: int, slot_id: int, *, p: int, mode: int, 
         kb.row(
             InlineKeyboardButton(text="🔓 Освободить слот", callback_data=SlotAdminCB(action="free", service=service_id, slot=slot_id, p=p, mode=mode).pack())
         )
+    if has_bookings:
+        kb.row(
+            InlineKeyboardButton(
+                text="🧹 Удалить с очисткой",
+                callback_data=SlotAdminCB(action="purge_ask", service=service_id, slot=slot_id, p=p, mode=mode).pack(),
+            )
+        )
 
     kb.row(
         InlineKeyboardButton(text="⬅️ К списку", callback_data=SlotAdminCB(action="list", service=service_id, p=p, mode=mode).pack()),
     )
 
+    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+
+
+def kb_admin_timeslot_purge_confirm(service_id: int, slot_id: int, *, p: int, mode: int) -> types.InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(
+            text="⚠️ Да, удалить с очисткой",
+            callback_data=SlotAdminCB(action="purge_do", service=service_id, slot=slot_id, p=p, mode=mode).pack(),
+        )
+    )
+    kb.row(
+        InlineKeyboardButton(
+            text="⬅️ Назад к слоту",
+            callback_data=SlotAdminCB(action="open", service=service_id, slot=slot_id, p=p, mode=mode).pack(),
+        )
+    )
+    kb.row(
+        InlineKeyboardButton(
+            text="⬅️ К списку",
+            callback_data=SlotAdminCB(action="list", service=service_id, p=p, mode=mode).pack(),
+        )
+    )
     return cast(types.InlineKeyboardMarkup, kb.as_markup())
 
 
@@ -427,7 +478,7 @@ def kb_booking_my_card(booking_id: int) -> types.InlineKeyboardMarkup:
     return cast(types.InlineKeyboardMarkup, kb.as_markup())
 
 class ServiceAdminCB(CallbackData, prefix="svc"):
-    action: str                 # "list" | "open" | "add" | "edit" | "del" | "toggle"
+    action: str                 # "list" | "open" | "add" | "edit" | "del" | "toggle" | "slots" | "purge_ask" | "purge_do"
     service_id: int | None = None
     show: int = 0               # 0=только активные, 1=включая скрытые
 
@@ -474,6 +525,13 @@ def kb_service_admin_card(service_id: int, *, is_active: bool, show: int) -> typ
 
     kb.row(
         InlineKeyboardButton(
+            text="🕒 Слоты услуги",
+            callback_data=ServiceAdminCB(action="slots", service_id=service_id, show=show).pack(),
+        )
+    )
+
+    kb.row(
+        InlineKeyboardButton(
             text=("🙈 Скрыть" if is_active else "👁️ Показать"),
             callback_data=ServiceAdminCB(action="toggle", service_id=service_id, show=show).pack(),
         )
@@ -490,12 +548,41 @@ def kb_service_admin_card(service_id: int, *, is_active: bool, show: int) -> typ
     )
     kb.row(
         InlineKeyboardButton(
+            text="🧹 Удалить с очисткой",
+            callback_data=ServiceAdminCB(action="purge_ask", service_id=service_id, show=show).pack(),
+        )
+    )
+    kb.row(
+        InlineKeyboardButton(
             text="⬅️ К списку",
             callback_data=ServiceAdminCB(action="list", show=show).pack(),
         )
     )
 
-    return cast(types.InlineKeyboardMarkup, kb.adjust(2).as_markup())
+    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+
+
+def kb_service_admin_purge_confirm(service_id: int, *, show: int) -> types.InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(
+            text="⚠️ Да, удалить с очисткой",
+            callback_data=ServiceAdminCB(action="purge_do", service_id=service_id, show=show).pack(),
+        )
+    )
+    kb.row(
+        InlineKeyboardButton(
+            text="⬅️ Назад к услуге",
+            callback_data=ServiceAdminCB(action="open", service_id=service_id, show=show).pack(),
+        )
+    )
+    kb.row(
+        InlineKeyboardButton(
+            text="⬅️ К списку",
+            callback_data=ServiceAdminCB(action="list", show=show).pack(),
+        )
+    )
+    return cast(types.InlineKeyboardMarkup, kb.as_markup())
 
 
 class BookingAdminCB(CallbackData, prefix="abk"):

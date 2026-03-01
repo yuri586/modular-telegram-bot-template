@@ -584,6 +584,25 @@ async def orm_toggle_service_active(session: AsyncSession, service_id: int) -> N
     await orm_update_service(session, service_id, is_active=not obj.is_active)
 
 
+async def orm_get_service_dependency_stats(
+    session: AsyncSession,
+    service_id: int,
+) -> tuple[int, int, int]:
+    slots_count_stmt = select(func.count()).where(TimeSlot.service_id == service_id)
+    slots_count = int((await session.execute(slots_count_stmt)).scalar_one())
+
+    bookings_count_stmt = select(func.count()).where(Booking.service_id == service_id)
+    bookings_count = int((await session.execute(bookings_count_stmt)).scalar_one())
+
+    active_bookings_count_stmt = select(func.count()).where(
+        Booking.service_id == service_id,
+        Booking.status.in_(ACTIVE_BOOKING_STATUSES),
+    )
+    active_bookings_count = int((await session.execute(active_bookings_count_stmt)).scalar_one())
+
+    return slots_count, bookings_count, active_bookings_count
+
+
 async def orm_service_has_dependencies(session: AsyncSession, service_id: int) -> bool:
     slots_count_stmt = select(func.count()).where(TimeSlot.service_id == service_id)
     slots_count = int((await session.execute(slots_count_stmt)).scalar_one())
@@ -593,6 +612,52 @@ async def orm_service_has_dependencies(session: AsyncSession, service_id: int) -
     bookings_count_stmt = select(func.count()).where(Booking.service_id == service_id)
     bookings_count = int((await session.execute(bookings_count_stmt)).scalar_one())
     return bookings_count > 0
+
+
+async def orm_get_active_booking_tg_ids_by_service(
+    session: AsyncSession,
+    service_id: int,
+) -> list[int]:
+    stmt = (
+        select(Booking.tg_id)
+        .where(
+            Booking.service_id == service_id,
+            Booking.status.in_(ACTIVE_BOOKING_STATUSES),
+        )
+        .distinct()
+    )
+    res = await session.execute(stmt)
+    return [int(x) for x in res.scalars().all()]
+
+
+async def orm_purge_service_with_dependencies(
+    session: AsyncSession,
+    service_id: int,
+) -> tuple[bool, int, int]:
+    try:
+        bookings_result = cast(
+            CursorResult[Any],
+            await session.execute(delete(Booking).where(Booking.service_id == service_id)),
+        )
+        slots_result = cast(
+            CursorResult[Any],
+            await session.execute(delete(TimeSlot).where(TimeSlot.service_id == service_id)),
+        )
+        service_result = cast(
+            CursorResult[Any],
+            await session.execute(delete(Service).where(Service.id == service_id)),
+        )
+        if (service_result.rowcount or 0) != 1:
+            await session.rollback()
+            return False, 0, 0
+
+        await session.commit()
+        deleted_slots = int(slots_result.rowcount or 0)
+        deleted_bookings = int(bookings_result.rowcount or 0)
+        return True, deleted_slots, deleted_bookings
+    except Exception:
+        await session.rollback()
+        raise
 
 
 # ----------------------------
@@ -742,6 +807,22 @@ async def orm_slot_has_bookings(session: AsyncSession, slot_id: int) -> bool:
     return count > 0
 
 
+async def orm_get_active_booking_tg_ids_by_slot(
+    session: AsyncSession,
+    slot_id: int,
+) -> list[int]:
+    stmt = (
+        select(Booking.tg_id)
+        .where(
+            Booking.slot_id == slot_id,
+            Booking.status.in_(ACTIVE_BOOKING_STATUSES),
+        )
+        .distinct()
+    )
+    res = await session.execute(stmt)
+    return [int(x) for x in res.scalars().all()]
+
+
 async def orm_release_slot_and_cancel_bookings(session: AsyncSession, slot_id: int) -> int:
     """
     Освобождает слот и переводит активные записи по нему в cancelled_by_admin.
@@ -766,6 +847,27 @@ async def orm_release_slot_and_cancel_bookings(session: AsyncSession, slot_id: i
         )
         await session.commit()
         return cancelled
+    except Exception:
+        await session.rollback()
+        raise
+
+
+async def orm_purge_slot_with_bookings(session: AsyncSession, slot_id: int) -> tuple[bool, int]:
+    try:
+        bookings_result = cast(
+            CursorResult[Any],
+            await session.execute(delete(Booking).where(Booking.slot_id == slot_id)),
+        )
+        slot_result = cast(
+            CursorResult[Any],
+            await session.execute(delete(TimeSlot).where(TimeSlot.id == slot_id)),
+        )
+        if (slot_result.rowcount or 0) != 1:
+            await session.rollback()
+            return False, 0
+
+        await session.commit()
+        return True, int(bookings_result.rowcount or 0)
     except Exception:
         await session.rollback()
         raise
