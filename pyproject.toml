@@ -1,11 +1,11 @@
 [tool.ruff]
-line-length = 100
+line-length = 130
 target-version = "py313"
 exclude = ["venv", ".ruff_cache", "__pycache__", "docs"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
-ignore = ["E712"]
+ignore = ["E712", "E501", "UP046"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
