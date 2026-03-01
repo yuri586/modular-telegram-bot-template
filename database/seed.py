@@ -8,7 +8,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from common.texts_for_db import (
+from profiles.photographer.content import (
     PHOTOGRAPHER_BANNERS,
     PHOTOGRAPHER_ITEMS,
     PHOTOGRAPHER_SECTIONS,

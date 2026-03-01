@@ -1,7 +1,3 @@
-# common/texts_for_db.py
-from __future__ import annotations
-
-
 PHOTOGRAPHER_BANNERS: dict[str, dict[str, str | None]] = {
     "main": {
         "description": (
@@ -41,13 +37,6 @@ PHOTOGRAPHER_BANNERS: dict[str, dict[str, str | None]] = {
         ),
         "photo": "https://picsum.photos/seed/photo-contacts/1200/800",
     },
-}
-
-
-# Совместимость с текущим startup-сидом (только description).
-CORE_BANNERS: dict[str, str] = {
-    name: str(payload.get("description", "") or "")
-    for name, payload in PHOTOGRAPHER_BANNERS.items()
 }
 
 
