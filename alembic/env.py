@@ -18,7 +18,8 @@ if db_url:
     config.set_main_option("sqlalchemy.url", db_url)
 
 url = config.get_main_option("sqlalchemy.url")
-if "+aiosqlite" in url:
+
+if url and "+aiosqlite" in url:
     # Alembic runs in sync mode, so use sync sqlite driver for migrations.
     config.set_main_option("sqlalchemy.url", url.replace("+aiosqlite", ""))
 

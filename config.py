@@ -38,6 +38,13 @@ class Settings:
     ENABLE_PLUGIN_SHOP: bool = os.getenv("ENABLE_PLUGIN_SHOP", "0") == "1"
     ENABLE_PLUGIN_GROUPS: bool = os.getenv("ENABLE_PLUGIN_GROUPS", "0") == "1"
     ENABLE_BOOKING: bool = os.getenv("ENABLE_BOOKING", "0") == "1"
+
+    ENV: str = os.getenv("ENV", "dev")          # dev / prod
+    DEMO_PROFILE: str = os.getenv("DEMO_PROFILE", "photographer")
+    SEED_DEMO: bool = os.getenv("SEED_DEMO", "0") == "1"
+    LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
+
+    DB_SCHEMA_HELPERS: bool = os.getenv("DB_SCHEMA_HELPERS", "0") == "1"  # для ensure_schema_compat, только dev
     
 
 
