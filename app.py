@@ -10,7 +10,8 @@ from aiogram.enums import ParseMode
 from common.debug_bot import DebugBot
 from common.bot_cmds_list import private
 from config import settings
-from database.engine import create_db, drop_db, session_maker, ensure_schema_compat
+from database.engine import session_maker
+from pathlib import Path
 from middlewares.db import DataBaseSession
 from middlewares.debug import DebugUpdateMiddleware
 
@@ -74,20 +75,17 @@ if settings.ENABLE_PLUGIN_SHOP:
 # STARTUP
 # ----------------------------
 async def on_startup(bot: DebugBot) -> None:
-    
+    # Safety: запрет вайпа в prod
+    if settings.ENV == "prod" and settings.RESET_DB:
+        raise RuntimeError("RESET_DB disabled in prod. Use manual ops + backup/restore.")
 
-    if settings.RESET_DB:
-        await drop_db()
-
-    await create_db()
-
-    # DEV-ONLY schema helpers (временно, пока не alembic-only runtime)
-    if settings.ENV == "dev" and settings.DB_SCHEMA_HELPERS:
-        await ensure_schema_compat()
+    # ВАЖНО: схема БД создаётся/обновляется СНАРУЖИ:
+    # alembic upgrade head
 
     profile = get_profile(settings.DEMO_PROFILE)
 
-    if settings.RESET_DB or settings.SEED_DEMO:
+    # Seed только по явному флагу
+    if settings.SEED_DEMO:
         async with session_maker() as session:
             await profile.seed(session)
 
