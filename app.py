@@ -17,6 +17,7 @@ from middlewares.debug import DebugUpdateMiddleware
 from handlers.user_private import user_private_router
 from handlers.admin_cms import admin_cms_router
 
+from profiles.registry import get_profile
 
 # ----------------------------
 # BOT + DISPATCHER (core)
@@ -73,18 +74,22 @@ if settings.ENABLE_PLUGIN_SHOP:
 # STARTUP
 # ----------------------------
 async def on_startup(bot: DebugBot) -> None:
-    from database.seed import seed_photographer_demo
+    
 
     if settings.RESET_DB:
         await drop_db()
 
     await create_db()
-    await ensure_schema_compat()
 
-    # auto-seed только при сбросе
-    if settings.RESET_DB:
+    # DEV-ONLY schema helpers (временно, пока не alembic-only runtime)
+    if settings.ENV == "dev" and settings.DB_SCHEMA_HELPERS:
+        await ensure_schema_compat()
+
+    profile = get_profile(settings.DEMO_PROFILE)
+
+    if settings.RESET_DB or settings.SEED_DEMO:
         async with session_maker() as session:
-            await seed_photographer_demo(session)
+            await profile.seed(session)
 
 
 async def main() -> None:
