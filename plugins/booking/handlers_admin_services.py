@@ -256,56 +256,6 @@ async def services_callbacks(
         await _edit_or_send(msg, text="🧾 Услуги:", kb=kb_services_admin_list(services, show=show))
         return
     
-    if callback_data.action == "purge_ask" and callback_data.service_id:
-        s = await orm_get_service(session, callback_data.service_id)
-        if not s:
-            await call.answer("Не найдено", show_alert=True)
-            return
-
-        slots_count, bookings_count, active_bookings_count = await orm_get_service_dependency_stats(
-            session, s.id
-        )
-
-        text = (
-            "⚠️ Удаление услуги с очисткой\n\n"
-            f"Услуга: «{s.title}»\n\n"
-            "Будет удалено:\n"
-            f"• слотов: {slots_count}\n"
-            f"• записей: {bookings_count}\n"
-            f"• активных записей: {active_bookings_count}\n\n"
-            "Это действие необратимо."
-        )
-
-        await _edit_or_send(
-            msg,
-            text=text,
-            kb=kb_service_admin_purge_confirm(s.id, show=show),
-        )
-        await call.answer()
-        return
-
-    if callback_data.action == "purge_do" and callback_data.service_id:
-        s = await orm_get_service(session, callback_data.service_id)
-        if not s:
-            await call.answer("Не найдено", show_alert=True)
-            return
-
-        
-
-        ok, deleted_slots, deleted_bookings = await orm_purge_service_with_dependencies(
-            session,
-            service_id=s.id,
-        )
-        if ok:
-            await session.commit()
-            await call.answer(f"✅ Удалено: слотов {deleted_slots}, записей {deleted_bookings}")
-        else:
-            await call.answer("❌ Не удалось удалить", show_alert=True)
-            return
-
-        services = await orm_get_services(session, include_inactive=bool(show))
-        await _edit_or_send(msg, text="🧾 Услуги:", kb=kb_services_admin_list(services, show=show))
-        return
 
     if callback_data.action == "purge_ask" and callback_data.service_id:
         s = await orm_get_service(session, callback_data.service_id)
@@ -345,6 +295,7 @@ async def services_callbacks(
         if not ok:
             await call.answer("Не удалось удалить услугу", show_alert=True)
             return
+        await session.commit()
 
         await _notify_users_about_service_cleanup(bot, tg_ids, service_title=s.title)
         await call.answer(
