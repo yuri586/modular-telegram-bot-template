@@ -9,6 +9,8 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InputMediaPhoto
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import settings
+
 from database.orm_query import (
     orm_get_or_create_user,
     orm_get_sections,
@@ -82,12 +84,12 @@ async def start_cmd(message: types.Message, session: AsyncSession) -> None:
         await message.answer_photo(
             photo=banner.photo,
             caption=_cap(_safe_text(banner.description or "")),
-            reply_markup=kb_level0(),
+            reply_markup=kb_level0(enable_booking=settings.ENABLE_BOOKING),
         )
     else:
         await message.answer(
             banner.description or "Добро пожаловать!",
-            reply_markup=kb_level0(),
+            reply_markup=kb_level0(enable_booking=settings.ENABLE_BOOKING),
         )
 
 
@@ -103,10 +105,10 @@ async def help_cmd(message: types.Message, session: AsyncSession):
         await message.answer_photo(
             photo=banner.photo,
             caption=_cap(_safe_text(banner.description or "")),
-            reply_markup=kb_level0(),
+            reply_markup=kb_level0(enable_booking=settings.ENABLE_BOOKING),
         )
     else:
-        await message.answer(banner.description or "", reply_markup=kb_level0())
+        await message.answer(_safe_text(banner.description or ""), reply_markup=kb_level0(enable_booking=settings.ENABLE_BOOKING))
 
 @user_private_router.callback_query(MenuCB.filter())
 async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: AsyncSession):
@@ -129,20 +131,25 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
             if banner.photo:
                 if msg.photo:
                     media = InputMediaPhoto(media=banner.photo, caption=_cap(_safe_text(banner.description or "")))
-                    await msg.edit_media(media=media, reply_markup=kb_level0())
+                    await msg.edit_media(media=media, reply_markup=kb_level0(enable_booking=settings.ENABLE_BOOKING))
                 else:
                     await _replace_with_photo(
                         msg,
                         photo=banner.photo,
                         caption=_cap(_safe_text(banner.description or "")),
-                        reply_markup=kb_level0(),
+                        reply_markup=kb_level0(enable_booking=settings.ENABLE_BOOKING),
                     )
             else:
                 if msg.photo:
-                    await msg.edit_caption(caption=_cap(_safe_text(banner.description or "")), reply_markup=kb_level0())
+                    await msg.edit_caption(
+                        caption=_cap(_safe_text(banner.description or "")),
+                        reply_markup=kb_level0(enable_booking=settings.ENABLE_BOOKING),
+                    )
                 else:
-                    await msg.edit_text(text=_safe_text(banner.description or ""), reply_markup=kb_level0())
-
+                    await msg.edit_text(
+                        text=_safe_text(banner.description or ""),
+                        reply_markup=kb_level0(enable_booking=settings.ENABLE_BOOKING),
+                    )
             await call.answer()
             return
 
