@@ -9,6 +9,7 @@ from aiogram.enums import ParseMode
 
 from common.debug_bot import DebugBot
 from common.bot_cmds_list import private
+from common.logging import setup_logging
 from config import settings
 from database.engine import session_maker
 from pathlib import Path
@@ -91,6 +92,7 @@ async def on_startup(bot: DebugBot) -> None:
 
 
 async def main() -> None:
+    setup_logging(settings.LOG_LEVEL)
     dp.startup.register(on_startup)
 
     await bot.delete_webhook(drop_pending_updates=True)
