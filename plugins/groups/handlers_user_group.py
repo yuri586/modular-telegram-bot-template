@@ -1,7 +1,7 @@
 # Модерация контента ботом в группах.
 from aiogram import Bot
 from aiogram.filters import Command
-from common.admin_store import set_group_admins
+
 
 from string import punctuation
 from aiogram import types, F, Router
@@ -37,8 +37,7 @@ async def update_admins(message: types.Message, bot: Bot):
         # Можно вместо return отправить короткий ответ и удалить через 3 сек — но пока проще так.
         return
 
-    # 2) Обновляем хранилище
-    set_group_admins(admin_ids)
+    
 
     # 3) Чистим команду из чата (если есть права)
     try:

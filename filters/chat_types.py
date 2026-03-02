@@ -2,7 +2,7 @@ from aiogram.filters import Filter
 from aiogram import types
 
 from config import settings
-from common.admin_store import get_group_admins
+
 
 
 class ChatTypeFilter(Filter):
@@ -20,12 +20,7 @@ class IsAdmin(Filter):
 
         user_id = message.from_user.id
 
-        # Режим A — ADMIN_IDS из настроек
-        if user_id in settings.ADMIN_IDS:
-            return True
+        # Приватная админка: только whitelist из ENV
+        return user_id in settings.ADMIN_IDS
 
-        # Режим B — админы группы
-        if user_id in get_group_admins():
-            return True
-
-        return False
+        
