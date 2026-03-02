@@ -65,7 +65,7 @@ async def start_cmd(message: types.Message, session: AsyncSession) -> None:
     if not from_user:
         await message.answer("Не удалось определить пользователя.")
         return
-
+    
     # 1) фиксируем пользователя в БД (универсально для любых ботов)
     await orm_get_or_create_user(
         session,

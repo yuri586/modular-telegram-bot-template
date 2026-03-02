@@ -16,6 +16,8 @@ from pathlib import Path
 from middlewares.db import DataBaseSession
 from middlewares.debug import DebugUpdateMiddleware
 
+from handlers.errors import router as errors_router
+
 from handlers.user_private import user_private_router
 from handlers.admin_cms import admin_cms_router
 
@@ -30,6 +32,7 @@ bot = DebugBot(
 )
 
 dp = Dispatcher()
+dp.include_router(errors_router)
 
 # ----------------------------
 # MIDDLEWARES
