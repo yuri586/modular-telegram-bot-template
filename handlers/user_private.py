@@ -32,6 +32,17 @@ def _safe_text(text: str) -> str:
     text = (text or "").strip()
     return text if text else " "
 
+def _missing_page_hint(page: str) -> str:
+    # Актуальная подсказка под твой текущий runtime:
+    # схема создаётся через alembic, демо заливается через SEED_DEMO
+    return (
+        f"Нет страницы <b>{page}</b> в БД.\n\n"
+        "Сделай так:\n"
+        "1) <code>alembic upgrade head</code>\n"
+        "2) Запусти с демо-контентом:\n"
+        "   <code>SEED_DEMO=1 DEMO_PROFILE=&lt;profile&gt; python app.py</code>\n"
+    )
+
 async def _replace_with_photo(msg: types.Message, *, photo: str, caption: str, reply_markup):
     # удаляем старый “экран”
     try:
@@ -64,13 +75,13 @@ async def start_cmd(message: types.Message, session: AsyncSession) -> None:
     # 2) показываем main
     banner = await orm_get_banner(session, "main")
     if not banner:
-        await message.answer("Нет страницы main в БД. Запусти: python -m database.seed")
+        await message.answer(_missing_page_hint("main"))
         return
 
     if banner.photo:
         await message.answer_photo(
             photo=banner.photo,
-            caption=banner.description or "",
+            caption=_cap(_safe_text(banner.description or "")),
             reply_markup=kb_level0(),
         )
     else:
@@ -85,13 +96,13 @@ async def start_cmd(message: types.Message, session: AsyncSession) -> None:
 async def help_cmd(message: types.Message, session: AsyncSession):
     banner = await orm_get_banner(session, "help")
     if not banner:
-        await message.answer("Нет страницы help в БД. Запусти: python -m database.seed")
+        await message.answer(_missing_page_hint("help"))
         return
 
     if banner.photo:
         await message.answer_photo(
             photo=banner.photo,
-            caption=banner.description or "",
+            caption=_cap(_safe_text(banner.description or "")),
             reply_markup=kb_level0(),
         )
     else:
@@ -117,7 +128,7 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
 
             if banner.photo:
                 if msg.photo:
-                    media = InputMediaPhoto(media=banner.photo, caption=banner.description or "")
+                    media = InputMediaPhoto(media=banner.photo, caption=_cap(_safe_text(banner.description or "")))
                     await msg.edit_media(media=media, reply_markup=kb_level0())
                 else:
                     await _replace_with_photo(
@@ -128,9 +139,9 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
                     )
             else:
                 if msg.photo:
-                    await msg.edit_caption(caption=banner.description or "", reply_markup=kb_level0())
+                    await msg.edit_caption(caption=_cap(_safe_text(banner.description or "")), reply_markup=kb_level0())
                 else:
-                    await msg.edit_text(text=banner.description or "", reply_markup=kb_level0())
+                    await msg.edit_text(text=_safe_text(banner.description or ""), reply_markup=kb_level0())
 
             await call.answer()
             return
