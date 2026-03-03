@@ -1,13 +1,7 @@
 # Aiogram 3 Bot Template (core + plugins) — v1
 
-Универсальный шаблон Telegram-бота на **aiogram 3** с архитектурой **core + plugins** и **demo-профилями** (контент/seed отдельно от логики).
-
-## Что важно про архитектуру
-
-- **Core** — общая логика (роутеры, модели, CMS, клавиатуры, утилиты).
-- **Plugins** — фичи, включаемые флагами (booking, shop, groups).
-- **Profiles** — demo-контент (баннеры/разделы/карточки/услуги/слоты), переключаются через `DEMO_PROFILE`.
-- **DB schema** — источник истины: **Alembic** (runtime не создаёт таблицы).
+Универсальный шаблон Telegram-бота на **aiogram 3** с архитектурой **core + plugins** и демо-профилями (**profiles/**).
+Схема БД — **только Alembic** (runtime не создаёт таблицы).
 
 ---
 
@@ -19,118 +13,111 @@ python -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 
+2) .env (минимум)
 TOKEN=123456:ABCDEF...
 
-
-2) .env (минимальный пример)
 ENV=dev
 DB_URL=sqlite+aiosqlite:///./db.sqlite3
 
-# demo profile (витрина)
+# демо-профиль (контент)
 DEMO_PROFILE=photographer
 SEED_DEMO=1
 
-# debug
+# отладка
 DEBUG=1
 DEBUG_SQL=0
 LOG_LEVEL=INFO
 
-# plugins
+# плагины
 ENABLE_BOOKING=1
 ENABLE_PLUGIN_SHOP=0
 ENABLE_PLUGIN_GROUPS=0
 
-3) Создать/обновить схему БД (ОБЯЗАТЕЛЬНО)
 
-Схема создаётся/обновляется только миграциями:
-
+3) Применить миграции (ОБЯЗАТЕЛЬНО)
 alembic upgrade head
-4) Запустить с демо-контентом (seed)
+4) Запуск
+python app.py
+Демо-профили (переключение ниши без изменения логики)
 
-Seed выполняется только если SEED_DEMO=1:
+Профиль меняется переменной окружения DEMO_PROFILE.
+Seed выполняется только при SEED_DEMO=1.
 
-SEED_DEMO=1 DEMO_PROFILE=photographer python app.py
+Доступные профили v1:
 
-Обычно удобно одной строкой:
+photographer — демо “фотограф”
 
-alembic upgrade head && SEED_DEMO=1 DEMO_PROFILE=photographer python app.py
-Демо-профили (показ разных ниш)
+psychologist — демо “психолог Ирина”
 
-Доступные профили:
+tutor — демо “репетитор английского”
 
-photographer
+Готовые команды демо (быстро показать клиенту)
 
-psychologist (Ирина)
+Важно: python app.py не завершается (polling). Команды ниже запускают бота и он будет работать, пока ты не остановишь Ctrl+C.
 
-Переключение:
+Фотограф
+rm -f db.sqlite3 && alembic upgrade head && SEED_DEMO=1 DEMO_PROFILE=photographer DEBUG_SQL=0 python app.py
+Психолог (Ирина)
+rm -f db.sqlite3 && alembic upgrade head && SEED_DEMO=1 DEMO_PROFILE=psychologist DEBUG_SQL=0 python app.py
+Репетитор английского
+rm -f db.sqlite3 && alembic upgrade head && SEED_DEMO=1 DEMO_PROFILE=tutor DEBUG_SQL=0 python app.py
+Reset SQLite (с нуля)
 
-DEMO_PROFILE=psychologist SEED_DEMO=1 python app.py
-DEMO_PROFILE=photographer SEED_DEMO=1 python app.py
-Важно про данные и профили
-
-Профиль — это контент, а база — общая.
-Если ты переключаешь DEMO_PROFILE без сброса БД, то:
-
-записи/пользователи/бронь остаются в той же базе
-
-и “Мои записи” покажет то, что уже было создано ранее
-
-Для “чистого демо” под конкретную нишу — делай reset SQLite (см. ниже).
-
-Reset SQLite (полный сброс локальной БД)
-
-Runtime не делает RESET_DB автоматически.
-
-Если нужно “с нуля” (чистое демо под нишу):
+Runtime не удаляет БД сам. Если нужно начать с чистой базы:
 
 rm -f db.sqlite3
 alembic upgrade head
-SEED_DEMO=1 DEMO_PROFILE=psychologist python app.py
+SEED_DEMO=1 DEMO_PROFILE=<profile> python app.py
 Миграции (правило №1)
 
 Не используем Base.metadata.create_all() в runtime.
 
-Всегда применяем:
+Всегда:
 
 alembic upgrade head
 
-Если поменял модели — создаёшь миграцию:
+Если изменил модели — создаёшь миграцию:
 
 alembic revision --autogenerate -m "describe change"
 alembic upgrade head
-Логи и ошибки (v1)
+Плагины
 
-Логи включаются через LOG_LEVEL (по умолчанию INFO)
+Флаги включения:
 
-SQL-лог управляется DEBUG_SQL (лучше держать 0)
-
-Если произошла ошибка в обработчике:
-
-она логируется (stacktrace)
-
-пользователю приходит короткое сообщение “попробуйте позже”
-
-Плагины (включение через .env)
 ENABLE_BOOKING=1
 ENABLE_PLUGIN_SHOP=0
 ENABLE_PLUGIN_GROUPS=0
-UI-важное
 
-Кнопки записи на главном меню показываются только если ENABLE_BOOKING=1.
+Важно: если ENABLE_BOOKING=0, кнопки “Записаться/Мои записи” на главной не показываются.
 
 Структура профилей (demo)
 
-profiles/<name>/content.py — данные демо (баннеры/разделы/карточки/услуги/слоты)
+profiles/<name>/content.py — данные демо (баннеры/разделы/услуги/слоты)
 
-profiles/<name>/seed.py — сид профиля (через общий seed-движок)
-
-profiles/<name>/profile.py — объект профиля (slug + seed)
+profiles/<name>/seed.py — сид профиля (вызывает общий seed-движок)
 
 profiles/registry.py — выбор профиля по DEMO_PROFILE
 
-CI (GitHub Actions)
+Шпаргалка
 
-Пайплайн:
+Показать таблицы:
+
+sqlite3 db.sqlite3 ".tables"
+
+Если видишь no such table: ... — значит не применил миграции:
+
+alembic upgrade head
+
+Отключить простыню SQL:
+
+DEBUG_SQL=0
+
+Логи:
+
+LOG_LEVEL=INFO
+CI
+
+GitHub Actions:
 
 ruff check tests
 
@@ -138,36 +125,8 @@ alembic upgrade head
 
 pytest -q
 
-Цель: всегда зелёный.
 
-Частые проблемы
-1) no such table: banners / ... sections ...
-
-Ты забыл миграции:
-
-alembic upgrade head
-2) “простыня SQL”
-
-Выключи:
-
-DEBUG_SQL=0
-3) Профили “мешают” записи друг другу
-
-Это одна база.
-Для чистого демо — делай reset:
-
-rm -f db.sqlite3 && alembic upgrade head && SEED_DEMO=1 DEMO_PROFILE=psychologist python app.py
-Шпаргалка команд
-
-Создать/обновить схему:
-
-alembic upgrade head
-
-Чистое демо профиля:
-
-rm -f db.sqlite3 && alembic upgrade head && SEED_DEMO=1 DEMO_PROFILE=photographer python app.py
-rm -f db.sqlite3 && alembic upgrade head && SEED_DEMO=1 DEMO_PROFILE=psychologist python app.py
-
-Проверить таблицы:
-
-sqlite3 db.sqlite3 ".tables"
+### После вставки — зафиксируй коммит
+```bash
+git add README.md
+git commit -m "docs(readme): add demo commands and profiles"
