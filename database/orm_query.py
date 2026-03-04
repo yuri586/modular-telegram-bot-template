@@ -9,7 +9,17 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from database.models import TimeSlot, Banner, ContentItem, Product, Section, User, Service, Booking
+from database.models import (
+    TimeSlot,
+    Banner,
+    ContentItem,
+    Product,
+    Section,
+    User,
+    Service,
+    Booking,
+    LeadRequest,
+)
 from utils.paginator import Page, paginate
 from datetime import date, time
 
@@ -171,6 +181,97 @@ async def orm_set_user_phone(session: AsyncSession, *, tg_id: int, phone: str) -
     await session.execute(update(User).where(User.tg_id == tg_id).values(phone=phone))
     await session.commit()
 
+
+# ----------------------------
+# LEADS (core)
+# ----------------------------
+
+async def orm_add_lead_request(
+    session: AsyncSession,
+    *,
+    profile_slug: str,
+    tg_id: int,
+    name: str | None = None,
+    contact: str | None = None,
+    message: str | None = None,
+) -> LeadRequest:
+    obj = LeadRequest(
+        profile_slug=profile_slug.strip().lower(),
+        tg_id=tg_id,
+        name=(name.strip() if isinstance(name, str) and name.strip() else None),
+        contact=(contact.strip() if isinstance(contact, str) and contact.strip() else None),
+        message=(message.strip() if isinstance(message, str) and message.strip() else None),
+        status="new",
+    )
+    session.add(obj)
+
+    try:
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        raise
+
+    await session.refresh(obj)
+    return obj
+
+
+async def orm_get_lead_request(session: AsyncSession, lead_id: int) -> LeadRequest | None:
+    res = await session.execute(select(LeadRequest).where(LeadRequest.id == lead_id))
+    return res.scalar_one_or_none()
+
+
+async def orm_get_leads_page(
+    session: AsyncSession,
+    *,
+    page: int = 1,
+    per_page: int = 10,
+    profile_slug: str | None = None,
+    mode: int = 0,  # 0=new, 1=processed, 2=all
+) -> Page[LeadRequest]:
+    stmt = select(LeadRequest)
+
+    if profile_slug:
+        stmt = stmt.where(LeadRequest.profile_slug == profile_slug.strip().lower())
+
+    if mode == 0:
+        stmt = stmt.where(LeadRequest.status == "new")
+    elif mode == 1:
+        stmt = stmt.where(LeadRequest.status != "new")
+    else:
+        pass  # all
+
+    stmt = stmt.order_by(LeadRequest.created.desc(), LeadRequest.id.desc())
+    return await paginate(session, stmt, page=page, per_page=per_page)
+
+
+async def orm_set_lead_status(
+    session: AsyncSession,
+    *,
+    lead_id: int,
+    status: str,
+) -> bool:
+    status = (status or "").strip()
+    if not status:
+        return False
+
+    try:
+        result = cast(
+            CursorResult[Any],
+            await session.execute(
+                update(LeadRequest)
+                .where(LeadRequest.id == lead_id)
+                .values(status=status),
+            ),
+        )
+        if (result.rowcount or 0) != 1:
+            await session.rollback()
+            return False
+
+        await session.commit()
+        return True
+    except Exception:
+        await session.rollback()
+        raise
 
 # ----------------------------
 # SECTIONS (L1)
