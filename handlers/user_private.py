@@ -21,7 +21,7 @@ from database.orm_query import (
 )
 from filters.chat_types import ChatTypeFilter
 from keyboards.inline import MenuCB, kb_level0, kb_sections, kb_items_list, get_inline_buttons
-
+from profiles.registry import get_profile
 logger = logging.getLogger(__name__)
 
 CAPTION_LIMIT = 1024
