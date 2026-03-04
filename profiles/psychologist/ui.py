@@ -8,7 +8,7 @@ from profiles.ui_contract import UIButtons, UITexts
 
 @dataclass(frozen=True)
 class PsychologistUI:
-    texts: UITexts = UITexts(
+    _texts: UITexts = UITexts(
         titles={
             "main": "🧠 Психолог",
         },
@@ -17,7 +17,7 @@ class PsychologistUI:
         },
     )
 
-    buttons: UIButtons = UIButtons(
+    _buttons: UIButtons = UIButtons(
         labels={
             "sections": "📚 Разделы",
             "about": "ℹ️ О проекте",
@@ -25,3 +25,11 @@ class PsychologistUI:
             "contacts": "📞 Контакты",
         },
     )
+
+    @property
+    def texts(self) -> UITexts:
+        return self._texts
+
+    @property
+    def buttons(self) -> UIButtons:
+        return self._buttons

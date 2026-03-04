@@ -1,4 +1,3 @@
-# profiles/photographer/ui.py
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -8,16 +7,11 @@ from profiles.ui_contract import UIButtons, UITexts
 
 @dataclass(frozen=True)
 class PhotographerUI:
-    texts: UITexts = UITexts(
-        titles={
-            "main": "📸 Фотограф",
-        },
-        messages={
-            "welcome": "Добро пожаловать! Выбирай разделы и смотри работы.",
-        },
+    _texts: UITexts = UITexts(
+        titles={"main": "📸 Фотограф"},
+        messages={"welcome": "Добро пожаловать! Выбирай разделы и смотри работы."},
     )
-
-    buttons: UIButtons = UIButtons(
+    _buttons: UIButtons = UIButtons(
         labels={
             "sections": "📚 Разделы",
             "about": "ℹ️ О проекте",
@@ -25,3 +19,11 @@ class PhotographerUI:
             "contacts": "📞 Контакты",
         },
     )
+
+    @property
+    def texts(self) -> UITexts:
+        return self._texts
+
+    @property
+    def buttons(self) -> UIButtons:
+        return self._buttons
