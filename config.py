@@ -33,10 +33,13 @@ class Settings:
 
     ADMIN_IDS: set[int] = parse_admin_ids(os.getenv("ADMIN_IDS", ""))
 
+    ENABLE_GROUPS: bool = os.getenv("ENABLE_GROUPS", "0") == "1"
+
     # 🔌 Плагины
     ENABLE_DEBUG_MW: bool = os.getenv("ENABLE_DEBUG_MW", "0") == "1"
     ENABLE_PLUGIN_SHOP: bool = os.getenv("ENABLE_PLUGIN_SHOP", "0") == "1"
-    ENABLE_PLUGIN_GROUPS: bool = os.getenv("ENABLE_PLUGIN_GROUPS", "0") == "1"
+    ENABLE_PLUGIN_GROUPS: bool = os.getenv("ENABLE_GROUPS", "0") == "1"
+    
     ENABLE_BOOKING: bool = os.getenv("ENABLE_BOOKING", "0") == "1"
 
     ENV: str = os.getenv("ENV", "dev")          # dev / prod
