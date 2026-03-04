@@ -69,7 +69,10 @@ def kb_level0(
     return get_inline_buttons(btns=btns, sizes=(2, 2))
 
 
-def kb_sections(sections: list[Section]) -> types.InlineKeyboardMarkup:
+def kb_sections(
+    sections: list[Section],
+    labels: Mapping[str, str],
+) -> types.InlineKeyboardMarkup:
     keyboard = InlineKeyboardBuilder()
 
     for s in sections:
@@ -82,7 +85,7 @@ def kb_sections(sections: list[Section]) -> types.InlineKeyboardMarkup:
 
     keyboard.row(
         InlineKeyboardButton(
-            text="⬅️ Назад",
+            text=labels["home"],  # было "⬅️ Назад"
             callback_data=MenuCB(level=0, page="main").pack(),
         )
     )
@@ -90,7 +93,11 @@ def kb_sections(sections: list[Section]) -> types.InlineKeyboardMarkup:
     return cast(types.InlineKeyboardMarkup, keyboard.adjust(2).as_markup())
 
 
-def kb_items_list(section_id: int, page: Page[ContentItem]) -> types.InlineKeyboardMarkup:
+def kb_items_list(
+    section_id: int,
+    page: Page[ContentItem],
+    labels: Mapping[str, str],
+) -> types.InlineKeyboardMarkup:
     keyboard = InlineKeyboardBuilder()
 
     for item in page.items:
@@ -121,7 +128,7 @@ def kb_items_list(section_id: int, page: Page[ContentItem]) -> types.InlineKeybo
 
     keyboard.row(
         InlineKeyboardButton(
-            text="⬅️ К разделам",
+            text=labels["to_sections"],  # было "⬅️ К разделам"
             callback_data=MenuCB(level=1, page="sections").pack(),
         )
     )
@@ -389,7 +396,7 @@ class BookingCB(CallbackData, prefix="b"):
 
 
 
-def kb_booking_services(services: list[Service]) -> types.InlineKeyboardMarkup:
+def kb_booking_services(services: list[Service], labels: Mapping[str, str]) -> types.InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for s in services:
         kb.add(
@@ -398,11 +405,16 @@ def kb_booking_services(services: list[Service]) -> types.InlineKeyboardMarkup:
                 callback_data=BookingCB(action="days", service_id=s.id).pack(),
             )
         )
-    kb.row(InlineKeyboardButton(text="🏠 На главную", callback_data=MenuCB(level=0, page="main").pack()))
+    kb.row(
+        InlineKeyboardButton(
+            text=labels["home_main"],
+            callback_data=MenuCB(level=0, page="main").pack(),
+        )
+    )
     return cast(types.InlineKeyboardMarkup, kb.adjust(1).as_markup())
 
 
-def kb_booking_days(service_id: int, days: list[date]) -> types.InlineKeyboardMarkup:
+def kb_booking_days(service_id: int, days: list[date], labels: Mapping[str, str]) -> types.InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for d in days:
         kb.add(
@@ -412,13 +424,13 @@ def kb_booking_days(service_id: int, days: list[date]) -> types.InlineKeyboardMa
             )
         )
     kb.row(
-        InlineKeyboardButton(text="⬅️ К услугам", callback_data=BookingCB(action="services").pack()),
-        InlineKeyboardButton(text="🏠 На главную", callback_data=MenuCB(level=0, page="main").pack()),
+        InlineKeyboardButton(text=labels["to_services"], callback_data=BookingCB(action="services").pack()),
+        InlineKeyboardButton(text=labels["home_main"], callback_data=MenuCB(level=0, page="main").pack()),
     )
     return cast(types.InlineKeyboardMarkup, kb.adjust(2).as_markup())
 
 
-def kb_booking_times(service_id: int, day_iso: str, slots: list[TimeSlot]) -> types.InlineKeyboardMarkup:
+def kb_booking_times(service_id: int, day_iso: str, slots: list[TimeSlot], labels: Mapping[str, str]) -> types.InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for s in slots:
         kb.add(
@@ -428,13 +440,13 @@ def kb_booking_times(service_id: int, day_iso: str, slots: list[TimeSlot]) -> ty
             )
         )
     kb.row(
-        InlineKeyboardButton(text="⬅️ К датам", callback_data=BookingCB(action="days", service_id=service_id).pack()),
-        InlineKeyboardButton(text="🏠 На главную", callback_data=MenuCB(level=0, page="main").pack()),
+        InlineKeyboardButton(text=labels["to_days"], callback_data=BookingCB(action="days", service_id=service_id).pack()),
+        InlineKeyboardButton(text=labels["home_main"], callback_data=MenuCB(level=0, page="main").pack()),
     )
     return cast(types.InlineKeyboardMarkup, kb.adjust(3).as_markup())
 
 
-def kb_booking_confirm(service_id: int, day_iso: str, slot_id: int) -> types.InlineKeyboardMarkup:
+def kb_booking_confirm(service_id: int, day_iso: str, slot_id: int, labels: Mapping[str, str]) -> types.InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.row(
         InlineKeyboardButton(
@@ -443,8 +455,8 @@ def kb_booking_confirm(service_id: int, day_iso: str, slot_id: int) -> types.Inl
         )
     )
     kb.row(
-        InlineKeyboardButton(text="⬅️ Назад", callback_data=BookingCB(action="times", service_id=service_id, day=day_iso).pack()),
-        InlineKeyboardButton(text="🏠 На главную", callback_data=MenuCB(level=0, page="main").pack()),
+        InlineKeyboardButton(text=labels["back"], callback_data=BookingCB(action="times", service_id=service_id, day=day_iso).pack()),
+        InlineKeyboardButton(text=labels["home_main"], callback_data=MenuCB(level=0, page="main").pack()),
     )
     return cast(types.InlineKeyboardMarkup, kb.adjust(1).as_markup())
 
@@ -460,7 +472,7 @@ def _booking_title(booking: Booking) -> str:
     return title if len(title) <= 64 else title[:63] + "…"
 
 
-def kb_booking_my_list(bookings: list[Booking]) -> types.InlineKeyboardMarkup:
+def kb_booking_my_list(bookings: list[Booking], labels: Mapping[str, str]) -> types.InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for booking in bookings:
         kb.add(
@@ -471,12 +483,12 @@ def kb_booking_my_list(bookings: list[Booking]) -> types.InlineKeyboardMarkup:
         )
     kb.row(
         InlineKeyboardButton(text="📅 Новая запись", callback_data=BookingCB(action="services").pack()),
-        InlineKeyboardButton(text="🏠 На главную", callback_data=MenuCB(level=0, page="main").pack()),
+        InlineKeyboardButton(text=labels["home_main"], callback_data=MenuCB(level=0, page="main").pack()),
     )
     return cast(types.InlineKeyboardMarkup, kb.as_markup())
 
 
-def kb_booking_my_card(booking_id: int) -> types.InlineKeyboardMarkup:
+def kb_booking_my_card(booking_id: int, labels: Mapping[str, str]) -> types.InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.row(
         InlineKeyboardButton(
@@ -485,8 +497,8 @@ def kb_booking_my_card(booking_id: int) -> types.InlineKeyboardMarkup:
         )
     )
     kb.row(
-        InlineKeyboardButton(text="⬅️ К моим записям", callback_data=BookingCB(action="my").pack()),
-        InlineKeyboardButton(text="🏠 На главную", callback_data=MenuCB(level=0, page="main").pack()),
+        InlineKeyboardButton(text=labels["to_my_bookings"], callback_data=BookingCB(action="my").pack()),
+        InlineKeyboardButton(text=labels["home_main"], callback_data=MenuCB(level=0, page="main").pack()),
     )
     return cast(types.InlineKeyboardMarkup, kb.as_markup())
 
