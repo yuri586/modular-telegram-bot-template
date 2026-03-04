@@ -9,7 +9,7 @@ from profiles.ui_contract import UIButtons, UITexts
 class PhotographerUI:
     _texts: UITexts = UITexts(
         titles={"main": "📸 Фотограф"},
-        messages={"welcome": "Добро пожаловать! Выбирай разделы и смотри работы."},
+        messages={"welcome": "Добро пожаловать! Выбирай разделы и смотри работы.", "sections_title": "📚 Разделы:"},
     )
     _buttons: UIButtons = UIButtons(
         labels={

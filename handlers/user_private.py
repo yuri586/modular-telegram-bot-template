@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-
+from profiles.registry import get_profile
 from aiogram import Router, types
 from aiogram.filters import CommandStart, Command
 from aiogram.exceptions import TelegramBadRequest
@@ -25,6 +25,11 @@ from keyboards.inline import MenuCB, kb_level0, kb_sections, kb_items_list, get_
 logger = logging.getLogger(__name__)
 
 CAPTION_LIMIT = 1024
+def _ui_labels() -> dict[str, str]:
+    # DEMO_PROFILE уже есть в ENV/Settings
+    profile = get_profile(settings.DEMO_PROFILE)
+    return dict(profile.ui.buttons.labels)
+
 def _cap(text: str, limit: int = CAPTION_LIMIT) -> str:
     text = (text or "").strip()
     return text if len(text) <= limit else text[: limit - 1] + "…"
@@ -84,12 +89,12 @@ async def start_cmd(message: types.Message, session: AsyncSession) -> None:
         await message.answer_photo(
             photo=banner.photo,
             caption=_cap(_safe_text(banner.description or "")),
-            reply_markup=kb_level0(enable_booking=settings.ENABLE_BOOKING),
+            reply_markup=kb_level0(_ui_labels(), enable_booking=settings.ENABLE_BOOKING),
         )
     else:
         await message.answer(
             banner.description or "Добро пожаловать!",
-            reply_markup=kb_level0(enable_booking=settings.ENABLE_BOOKING),
+            reply_markup=kb_level0(_ui_labels(), enable_booking=settings.ENABLE_BOOKING),
         )
 
 
@@ -105,10 +110,10 @@ async def help_cmd(message: types.Message, session: AsyncSession):
         await message.answer_photo(
             photo=banner.photo,
             caption=_cap(_safe_text(banner.description or "")),
-            reply_markup=kb_level0(enable_booking=settings.ENABLE_BOOKING),
+            reply_markup=kb_level0(_ui_labels(), enable_booking=settings.ENABLE_BOOKING),
         )
     else:
-        await message.answer(_safe_text(banner.description or ""), reply_markup=kb_level0(enable_booking=settings.ENABLE_BOOKING))
+        await message.answer(_safe_text(banner.description or ""), reply_markup=kb_level0(_ui_labels(), enable_booking=settings.ENABLE_BOOKING))
 
 @user_private_router.callback_query(MenuCB.filter())
 async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: AsyncSession):
@@ -131,24 +136,24 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
             if banner.photo:
                 if msg.photo:
                     media = InputMediaPhoto(media=banner.photo, caption=_cap(_safe_text(banner.description or "")))
-                    await msg.edit_media(media=media, reply_markup=kb_level0(enable_booking=settings.ENABLE_BOOKING))
+                    await msg.edit_media(media=media, reply_markup=kb_level0(_ui_labels(), enable_booking=settings.ENABLE_BOOKING))
                 else:
                     await _replace_with_photo(
                         msg,
                         photo=banner.photo,
                         caption=_cap(_safe_text(banner.description or "")),
-                        reply_markup=kb_level0(enable_booking=settings.ENABLE_BOOKING),
+                        reply_markup=kb_level0(_ui_labels(), enable_booking=settings.ENABLE_BOOKING),
                     )
             else:
                 if msg.photo:
                     await msg.edit_caption(
                         caption=_cap(_safe_text(banner.description or "")),
-                        reply_markup=kb_level0(enable_booking=settings.ENABLE_BOOKING),
+                        reply_markup=kb_level0(_ui_labels(), enable_booking=settings.ENABLE_BOOKING),
                     )
                 else:
                     await msg.edit_text(
                         text=_safe_text(banner.description or ""),
-                        reply_markup=kb_level0(enable_booking=settings.ENABLE_BOOKING),
+                        reply_markup=kb_level0(_ui_labels(), enable_booking=settings.ENABLE_BOOKING),
                     )
             await call.answer()
             return
@@ -159,7 +164,8 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
         if callback_data.level == 1 and callback_data.page == "sections":
             sections = await orm_get_sections(session)
 
-            text = "📚 Разделы:"
+            profile = get_profile(settings.DEMO_PROFILE)
+            text = profile.ui.texts.messages["sections_title"]
             if msg.photo:
                 await msg.edit_caption(caption=text, reply_markup=kb_sections(sections))
             else:

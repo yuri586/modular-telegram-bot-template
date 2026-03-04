@@ -44,7 +44,11 @@ class MenuCB(CallbackData, prefix="m"):
     action: str | None = None  # future: buy/add/del/inc/dec etc.
 
 
-def kb_level0(*, enable_booking: bool = True) -> types.InlineKeyboardMarkup:
+def kb_level0(
+    labels: Mapping[str, str],
+    *,
+    enable_booking: bool = True,
+) -> types.InlineKeyboardMarkup:
     btns: dict[str, str] = {}
 
     if enable_booking:
@@ -52,14 +56,14 @@ def kb_level0(*, enable_booking: bool = True) -> types.InlineKeyboardMarkup:
         btns["📖 Мои записи"] = BookingCB(action="my").pack()
 
     btns.update(
-        {
-            "📚 Разделы": MenuCB(level=1, page="sections").pack(),
-            "ℹ️ О проекте": MenuCB(level=0, page="about").pack(),
-            "❓ Помощь": MenuCB(level=0, page="help").pack(),
-            "📞 Контакты": MenuCB(level=0, page="contacts").pack(),
-        }
-    )
-    # Если booking выключен — другая сетка, чтобы не было "дыр"
+    {
+        labels["sections"]: MenuCB(level=1, page="sections").pack(),
+        labels["about"]: MenuCB(level=0, page="about").pack(),
+        labels["help"]: MenuCB(level=0, page="help").pack(),
+        labels["contacts"]: MenuCB(level=0, page="contacts").pack(),
+    }
+)
+
     if enable_booking:
         return get_inline_buttons(btns=btns, sizes=(2, 2, 2))
     return get_inline_buttons(btns=btns, sizes=(2, 2))
