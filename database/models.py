@@ -127,6 +127,26 @@ class Service(Base):
     is_active: Mapped[bool] = mapped_column(default=True)
 
 
+# ----------------------------
+# CORE: lead requests (универсальные заявки)
+# ----------------------------
+class LeadRequest(Base):
+    __tablename__ = "lead_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+
+    # какой профиль породил заявку (photographer/psychologist/tutor)
+    profile_slug: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+
+    # кто оставил заявку
+    tg_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+
+    name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    contact: Mapped[str | None] = mapped_column(String(150), nullable=True)  # телефон/ник/что угодно
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    status: Mapped[str] = mapped_column(String(30), default="new", index=True)
+
 class Booking(Base):
     __tablename__ = "bookings"
 
