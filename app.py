@@ -12,7 +12,6 @@ from common.bot_cmds_list import private
 from common.logging import setup_logging
 from config import settings
 from database.engine import session_maker
-from pathlib import Path
 from middlewares.db import DataBaseSession
 from middlewares.debug import DebugUpdateMiddleware
 
@@ -37,7 +36,7 @@ dp.include_router(errors_router)
 # ----------------------------
 # MIDDLEWARES
 # ----------------------------
-if settings.DEBUG:
+if settings.ENABLE_DEBUG_MW:
     dp.update.middleware(DebugUpdateMiddleware())
 
 dp.update.middleware(DataBaseSession(session_pool=session_maker))
@@ -67,11 +66,11 @@ if settings.ENABLE_BOOKING:
     dp.include_router(timeslots_admin_router)
     dp.include_router(bookings_admin_router)
 
-if settings.ENABLE_PLUGIN_GROUPS:
+if settings.ENABLE_GROUPS:
     from plugins.groups.handlers_user_group import user_group_router
     dp.include_router(user_group_router)
 
-if settings.ENABLE_PLUGIN_SHOP:
+if settings.ENABLE_SHOP:
     from plugins.shop.handlers_admin_private import admin_router as shop_admin_router
     dp.include_router(shop_admin_router)
 
