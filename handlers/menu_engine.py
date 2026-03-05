@@ -29,9 +29,16 @@ def route(level: int, page: str, action: str | None = None):
     return deco
 
 
-async def dispatch_menu(call: "types.CallbackQuery", msg: "types.Message", data: MenuCB, session: "AsyncSession") -> bool:
+async def dispatch_menu(call, msg, data: MenuCB, session: AsyncSession) -> bool:
+    # 1) точное совпадение (level+page+action)
     fn = ROUTES.get(Key(data.level, data.page, data.action))
+
+    # 2) fallback: если action пришёл, но роуты зарегистрированы без action
+    if not fn and data.action is not None:
+        fn = ROUTES.get(Key(data.level, data.page, None))
+
     if not fn:
         return False
+
     await fn(call, msg, data, session)
     return True

@@ -5,7 +5,7 @@ from aiogram import types
 from sqlalchemy.ext.asyncio import AsyncSession
 from common.tg_msg import cap, safe_text, replace_with_photo
 from config import settings
-from common.ui import ui_labels
+from common.ui import ui_labels, ui_msg
 from database.orm_query import orm_get_banner, orm_get_section, orm_get_sections, orm_get_items_page, orm_get_item
 from handlers.menu_engine import route
 from keyboards.inline import MenuCB, kb_level0, kb_sections, kb_items_list, get_inline_buttons
@@ -27,39 +27,46 @@ async def _menu_banner(
         await call.answer("Страница не найдена", show_alert=True)
         return
 
-    caption = (banner.description or " ").strip() or " "
-    caption = caption[:1023]
+    caption = cap(safe_text(banner.description or ""))
 
     if banner.photo:
+        caption = cap(safe_text(banner.description or ""))
+        kb = kb_level0(labels, enable_booking=settings.ENABLE_BOOKING)
+
         if msg.photo:
             media = InputMediaPhoto(media=banner.photo, caption=caption)
-            await msg.edit_media(media=media, reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING))
+            await msg.edit_media(media=media, reply_markup=kb)
         else:
-            try:
-                await msg.delete()
-            except Exception:
-                pass
-            await msg.answer_photo(
+            await replace_with_photo(
+                msg,
                 photo=banner.photo,
                 caption=caption,
-                reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING),
+                reply_markup=kb,
             )
     else:
-        if msg.photo:
-            await msg.edit_caption(caption=caption, reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING))
-        else:
-            await msg.edit_text(text=caption, reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING))
+        text = safe_text(banner.description or "")
+        kb = kb_level0(labels, enable_booking=settings.ENABLE_BOOKING)
 
+        if msg.photo:
+            await msg.edit_caption(caption=cap(text), reply_markup=kb)
+        else:
+            await msg.edit_text(text=text, reply_markup=kb)
     await call.answer()
 
 @route(level=1, page="sections")
-async def _menu_sections(call, msg, data, session):
+async def _menu_sections(
+    call: types.CallbackQuery,
+    msg: types.Message,
+    data: MenuCB,
+    session: AsyncSession,
+    ) -> None:
+
     labels = ui_labels()
 
     sections = await orm_get_sections(session)
 
     # текст лучше брать из профиля, но минимально — можно так:
-    text = "📚 Разделы:"
+    text = ui_msg("sections_title", "📚 Разделы:")
 
 
     if msg.photo:
@@ -76,7 +83,13 @@ async def _menu_sections(call, msg, data, session):
     await call.answer()
 
 @route(level=2, page="section")
-async def menu_section_items(call, msg, data, session):
+async def menu_section_items(
+    call: types.CallbackQuery,
+    msg: types.Message,
+    data: MenuCB,
+    session: AsyncSession,
+    ) -> None:
+    
     labels = ui_labels()
 
     section_id = data.section
@@ -123,7 +136,13 @@ async def menu_section_items(call, msg, data, session):
 
 
 @route(level=3, page="item")
-async def menu_item_card(call, msg, data, session):
+async def menu_item_card(
+    call: types.CallbackQuery,
+    msg: types.Message,
+    data: MenuCB,
+    session: AsyncSession,
+) -> None:
+    
     labels = ui_labels()
 
     section_id = data.section
@@ -169,7 +188,7 @@ async def menu_item_card(call, msg, data, session):
             )
     else:
         if msg.photo:
-            await msg.edit_caption(caption=text, reply_markup=kb)
+            await msg.edit_caption(caption=cap(text), reply_markup=kb)
         else:
             await msg.edit_text(text=text, reply_markup=kb)
 
