@@ -8,7 +8,8 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
 from common.debug_bot import DebugBot
-from common.bot_cmds_list import private
+from common.bot_cmds_list import private_commands
+from common.capabilities import caps
 from common.logging import setup_logging
 from config import settings
 from database.engine import session_maker
@@ -94,16 +95,7 @@ async def on_startup(bot: DebugBot) -> None:
         async with session_maker() as session:
             await profile.seed(session)
 
-def _private_commands_for_caps(c):
-    # private — твой текущий список команд (BotCommand)
-    cmds = list(private)
 
-    if not c.booking:
-        blocked = {"booking", "mybookings"}
-        cmds = [x for x in cmds if x.command not in blocked]
-
-    # сюда потом добавишь shop/leads если у них есть команды
-    return cmds
 
 async def main() -> None:
     setup_logging(settings.LOG_LEVEL)
@@ -112,7 +104,7 @@ async def main() -> None:
     await bot.delete_webhook(drop_pending_updates=True)
 
     await bot.set_my_commands(
-        commands=_private_commands_for_caps(c),  # <-- ВОТ ЭТО поменяли
+        commands=private_commands(caps()),
         scope=types.BotCommandScopeAllPrivateChats(),
     )
 
