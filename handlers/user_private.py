@@ -10,7 +10,7 @@ from aiogram.types import InputMediaPhoto
 from sqlalchemy.ext.asyncio import AsyncSession
 from common.ui import ui_labels
 from config import settings
-
+from common.ui import ui_labels, ui_msg
 from database.orm_query import (
     orm_get_or_create_user,
     orm_get_sections,
@@ -166,8 +166,7 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
         if callback_data.level == 1 and callback_data.page == "sections":
             sections = await orm_get_sections(session)
 
-            profile = get_profile(settings.DEMO_PROFILE)
-            text = profile.ui.texts.messages["sections_title"]
+            text = ui_msg("sections_title", "📚 Разделы:")
 
             labels = ui_labels()
 

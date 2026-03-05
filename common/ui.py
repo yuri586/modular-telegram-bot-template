@@ -17,3 +17,17 @@ def ui_labels() -> dict[str, str]:
         raise RuntimeError(f"Profile UI labels missing: {sorted(missing)}")
 
     return labels
+
+from profiles.ui_contract import UITexts  # если нужно
+
+def ui_texts() -> UITexts:
+    profile = get_profile(settings.DEMO_PROFILE)
+    return profile.ui.texts
+
+def ui_msg(key: str, default: str = "") -> str:
+    texts = ui_texts()
+    return texts.messages.get(key, default)
+
+def ui_title(key: str, default: str = "") -> str:
+    texts = ui_texts()
+    return texts.titles.get(key, default)
