@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import handlers.menu_routes  # noqa: F401  (важно: чтобы декораторы выполнились)
+from common.tg_msg import cap, safe_text, replace_with_photo
 from aiogram import Router, types
 from aiogram.filters import CommandStart, Command
 from aiogram.exceptions import TelegramBadRequest
@@ -26,18 +27,10 @@ from keyboards.inline import MenuCB, kb_level0, kb_sections, kb_items_list, get_
 logger = logging.getLogger(__name__)
 
 
-CAPTION_LIMIT = 1024
+
 
 labels = ui_labels()
 
-def _cap(text: str, limit: int = CAPTION_LIMIT) -> str:
-    text = (text or "").strip()
-    return text if len(text) <= limit else text[: limit - 1] + "…"
-
-def _safe_text(text: str) -> str:
-    # telegram не любит совсем пустые caption/text
-    text = (text or "").strip()
-    return text if text else " "
 
 def _missing_page_hint(page: str) -> str:
     # Актуальная подсказка под твой текущий runtime:
@@ -50,15 +43,6 @@ def _missing_page_hint(page: str) -> str:
         "   <code>SEED_DEMO=1 DEMO_PROFILE=&lt;profile&gt; python app.py</code>\n"
     )
 
-async def _replace_with_photo(msg: types.Message, *, photo: str, caption: str, reply_markup):
-    # удаляем старый “экран”
-    try:
-        await msg.delete()
-    except Exception:
-        pass
-
-    # создаём новый “экран”
-    await msg.answer_photo(photo=photo, caption=caption, reply_markup=reply_markup)
 
 user_private_router = Router()
 user_private_router.message.filter(ChatTypeFilter(chat_types=["private"]))
@@ -89,7 +73,7 @@ async def start_cmd(message: types.Message, session: AsyncSession) -> None:
     if banner.photo:
         await message.answer_photo(
             photo=banner.photo,
-            caption=_cap(_safe_text(banner.description or "")),
+            caption=cap(safe_text(banner.description or "")),
             reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING),
         )
     else:
@@ -111,11 +95,11 @@ async def help_cmd(message: types.Message, session: AsyncSession):
     if banner.photo:
         await message.answer_photo(
             photo=banner.photo,
-            caption=_cap(_safe_text(banner.description or "")),
+            caption=cap(safe_text(banner.description or "")),
             reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING),
         )
     else:
-        await message.answer(_safe_text(banner.description or ""), reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING))
+        await message.answer(safe_text(banner.description or ""), reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING))
 
 @user_private_router.callback_query(MenuCB.filter())
 async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: AsyncSession):
@@ -157,24 +141,24 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
             # (по сути копипаста 1-в-1)
             if banner.photo:
                 if msg.photo:
-                    media = InputMediaPhoto(media=banner.photo, caption=_cap(_safe_text(banner.description or "")))
+                    media = InputMediaPhoto(media=banner.photo, caption=cap(safe_text(banner.description or "")))
                     await msg.edit_media(media=media, reply_markup=kb_level0(ui_labels(), enable_booking=settings.ENABLE_BOOKING))
                 else:
-                    await _replace_with_photo(
+                    await replace_with_photo(
                         msg,
                         photo=banner.photo,
-                        caption=_cap(_safe_text(banner.description or "")),
+                        caption=cap(safe_text(banner.description or "")),
                         reply_markup=kb_level0(ui_labels(), enable_booking=settings.ENABLE_BOOKING),
                     )
             else:
                 if msg.photo:
                     await msg.edit_caption(
-                        caption=_cap(_safe_text(banner.description or "")),
+                        caption=cap(safe_text(banner.description or "")),
                         reply_markup=kb_level0(ui_labels(), enable_booking=settings.ENABLE_BOOKING),
                     )
                 else:
                     await msg.edit_text(
-                        text=_safe_text(banner.description or ""),
+                        text=safe_text(banner.description or ""),
                         reply_markup=kb_level0(ui_labels(), enable_booking=settings.ENABLE_BOOKING),
                     )
 
@@ -192,24 +176,24 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
 
             if banner.photo:
                 if msg.photo:
-                    media = InputMediaPhoto(media=banner.photo, caption=_cap(_safe_text(banner.description or "")))
+                    media = InputMediaPhoto(media=banner.photo, caption=cap(safe_text(banner.description or "")))
                     await msg.edit_media(media=media, reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING))
                 else:
-                    await _replace_with_photo(
+                    await replace_with_photo(
                         msg,
                         photo=banner.photo,
-                        caption=_cap(_safe_text(banner.description or "")),
+                        caption=cap(safe_text(banner.description or "")),
                         reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING),
                     )
             else:
                 if msg.photo:
                     await msg.edit_caption(
-                        caption=_cap(_safe_text(banner.description or "")),
+                        caption=cap(safe_text(banner.description or "")),
                         reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING),
                     )
                 else:
                     await msg.edit_text(
-                        text=_safe_text(banner.description or ""),
+                        text=safe_text(banner.description or ""),
                         reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING),
                     )
             await call.answer()
@@ -218,58 +202,7 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
         # -------------------------
         
 
-        # -------------------------
-        # LEVEL 3: карточка ContentItem (один элемент)
-        # -------------------------
-        if callback_data.level == 3 and callback_data.page == "item":
-            section_id = callback_data.section
-            item_id = callback_data.item
-            page_num = callback_data.p or 1
-
-            if not section_id or not item_id:
-                await call.answer("Нет данных item/section", show_alert=True)
-                return
-
-            item = await orm_get_item(session, item_id)
-            if not item:
-                await call.answer("Элемент не найден", show_alert=True)
-                return
-
-            # клавиатура для карточки
-            kb = get_inline_buttons(
-                btns={
-                    labels["back_to_list"]: MenuCB(level=2, page="section", section=section_id, p=page_num).pack(),
-                    labels["to_sections"]: MenuCB(level=1, page="sections").pack(),
-                    labels["home"]: MenuCB(level=0, page="main").pack(),
-                },
-                sizes=(1, 2),
-            )
-
-            title = item.title or "Без названия"
-            body = item.body or ""
-            text = _safe_text(f"<b>{title}</b>\n\n{body}".strip())
-
-            if item.photo:
-                caption = _cap(text)
-                if msg.photo:
-                    media = InputMediaPhoto(media=item.photo, caption=caption)
-                    await msg.edit_media(media=media, reply_markup=kb)
-                else:
-                    await _replace_with_photo(
-                        msg,
-                        photo=item.photo,
-                        caption=caption,
-                        reply_markup=kb,
-                    )
-            else:
-                # без фото — правим текст/подпись
-                if msg.photo:
-                    await msg.edit_caption(caption=text, reply_markup=kb)
-                else:
-                    await msg.edit_text(text=text, reply_markup=kb)
-
-            await call.answer()
-            return
+        
 
         await call.answer("Неизвестное действие", show_alert=False)
 

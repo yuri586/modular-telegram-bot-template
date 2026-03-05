@@ -3,10 +3,10 @@ from __future__ import annotations
 from aiogram.types import InputMediaPhoto
 from aiogram import types
 from sqlalchemy.ext.asyncio import AsyncSession
-
+from common.tg_msg import cap, safe_text, replace_with_photo
 from config import settings
 from common.ui import ui_labels
-from database.orm_query import orm_get_banner, orm_get_section, orm_get_sections, orm_get_items_page
+from database.orm_query import orm_get_banner, orm_get_section, orm_get_sections, orm_get_items_page, orm_get_item
 from handlers.menu_engine import route
 from keyboards.inline import MenuCB, kb_level0, kb_sections, kb_items_list, get_inline_buttons
 
@@ -118,5 +118,59 @@ async def menu_section_items(call, msg, data, session):
         await msg.edit_caption(caption=text, reply_markup=kb)
     else:
         await msg.edit_text(text=text, reply_markup=kb)
+
+    await call.answer()
+
+
+@route(level=3, page="item")
+async def menu_item_card(call, msg, data, session):
+    labels = ui_labels()
+
+    section_id = data.section
+    item_id = data.item
+    page_num = data.p or 1
+
+    if not section_id or not item_id:
+        await call.answer("Нет данных item/section", show_alert=True)
+        return
+
+    item = await orm_get_item(session, item_id)
+    if not item:
+        await call.answer("Элемент не найден", show_alert=True)
+        return
+
+    # клавиатура карточки
+    kb = get_inline_buttons(
+        btns={
+            labels["back_to_list"]: MenuCB(level=2, page="section", section=section_id, p=page_num).pack(),
+            labels["to_sections"]: MenuCB(level=1, page="sections").pack(),
+            labels["home_main"]: MenuCB(level=0, page="main").pack(),
+        },
+        sizes=(1, 2),
+    )
+
+    title = item.title or "Без названия"
+    body = item.body or ""
+    text = safe_text(f"<b>{title}</b>\n\n{body}".strip())
+
+    # если у элемента есть фото — показываем фото, иначе просто текст/подпись
+    if item.photo:
+        caption = cap(text)
+
+        if msg.photo:
+            media = InputMediaPhoto(media=item.photo, caption=caption)
+            await msg.edit_media(media=media, reply_markup=kb)
+        else:
+            await replace_with_photo(
+                msg,
+                photo=item.photo,
+                caption=caption,
+                reply_markup=kb,
+            )
+    else:
+        if msg.photo:
+            await msg.edit_caption(caption=text, reply_markup=kb)
+        else:
+            await msg.edit_text(text=text, reply_markup=kb)
 
     await call.answer()
