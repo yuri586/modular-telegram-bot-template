@@ -20,7 +20,7 @@ from handlers.errors import router as errors_router
 from handlers.user_private import user_private_router
 from handlers.admin_cms import admin_cms_router
 from handlers.menu_routes import register_menu_routes
-
+from common.capabilities import caps as get_caps
 from profiles.registry import get_profile
 
 # ----------------------------
@@ -35,10 +35,12 @@ dp = Dispatcher()
 register_menu_routes()  # <-- ВАЖНО: до start_polling, один раз за процесс
 dp.include_router(errors_router)
 
+
+c = get_caps()  
 # ----------------------------
 # MIDDLEWARES
 # ----------------------------
-if settings.ENABLE_DEBUG_MW:
+if c.debug_mw:
     dp.update.middleware(DebugUpdateMiddleware())
 
 dp.update.middleware(DataBaseSession(session_pool=session_maker))
@@ -46,8 +48,6 @@ dp.update.middleware(DataBaseSession(session_pool=session_maker))
 # ----------------------------
 # CORE ROUTERS (always on)
 # ----------------------------
-
-
 dp.include_router(user_private_router)
 dp.include_router(admin_cms_router)
 
@@ -57,7 +57,7 @@ dp.include_router(admin_cms_router)
 # ----------------------------
 
 
-if settings.ENABLE_BOOKING:
+if c.booking:
     from plugins.booking.handlers_user_booking import booking_user_router
     from plugins.booking.handlers_admin_services import services_admin_router
     from plugins.booking.handlers_admin_timeslots import timeslots_admin_router
@@ -68,11 +68,11 @@ if settings.ENABLE_BOOKING:
     dp.include_router(timeslots_admin_router)
     dp.include_router(bookings_admin_router)
 
-if settings.ENABLE_GROUPS:
+if c.groups:
     from plugins.groups.handlers_user_group import user_group_router
     dp.include_router(user_group_router)
 
-if settings.ENABLE_SHOP:
+if c.shop:
     from plugins.shop.handlers_admin_private import admin_router as shop_admin_router
     dp.include_router(shop_admin_router)
 
@@ -94,6 +94,16 @@ async def on_startup(bot: DebugBot) -> None:
         async with session_maker() as session:
             await profile.seed(session)
 
+def _private_commands_for_caps(c):
+    # private — твой текущий список команд (BotCommand)
+    cmds = list(private)
+
+    if not c.booking:
+        blocked = {"booking", "mybookings"}
+        cmds = [x for x in cmds if x.command not in blocked]
+
+    # сюда потом добавишь shop/leads если у них есть команды
+    return cmds
 
 async def main() -> None:
     setup_logging(settings.LOG_LEVEL)
@@ -102,7 +112,7 @@ async def main() -> None:
     await bot.delete_webhook(drop_pending_updates=True)
 
     await bot.set_my_commands(
-        commands=private,
+        commands=_private_commands_for_caps(c),  # <-- ВОТ ЭТО поменяли
         scope=types.BotCommandScopeAllPrivateChats(),
     )
 
