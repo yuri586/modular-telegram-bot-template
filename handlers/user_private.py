@@ -218,51 +218,6 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
         # -------------------------
         
 
-        
-
-        # -------------------------
-        # LEVEL 2: список ContentItem в разделе (пагинация)
-        # -------------------------
-        if callback_data.level == 2 and callback_data.page == "section":
-            section_id = callback_data.section
-            if not section_id:
-                await call.answer("Нет section id", show_alert=True)
-                return
-
-            section = await orm_get_section(session, section_id)
-            section_title = section.title if section else f"Раздел #{section_id}"
-            page_num = callback_data.p or 1
-            page = await orm_get_items_page(session, section_id=section_id, page=page_num, per_page=6)
-
-            if not page.items:
-                text = f"Пока пусто в разделе «{section_title}»."
-                kb = get_inline_buttons(
-                    btns={
-                        labels["to_sections"]: MenuCB(level=1, page="sections").pack(),
-                        labels["home"]: MenuCB(level=0, page="main").pack(),
-                    },
-                    sizes=(2,),
-                )
-                if msg.photo:
-                    await msg.edit_caption(caption=text, reply_markup=kb)
-                else:
-                    await msg.edit_text(text=text, reply_markup=kb)
-
-                await call.answer()
-                return
-
-            text = f"🧩 {section_title}\nСтр. {page.page}/{page.pages}"
-            labels = ui_labels()
-            kb = kb_items_list(section_id, page, labels)
-
-            if msg.photo:
-                await msg.edit_caption(caption=text, reply_markup=kb)
-            else:
-                await msg.edit_text(text=text, reply_markup=kb)
-
-            await call.answer()
-            return
-
         # -------------------------
         # LEVEL 3: карточка ContentItem (один элемент)
         # -------------------------

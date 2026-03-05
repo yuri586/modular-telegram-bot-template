@@ -6,9 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import settings
 from common.ui import ui_labels
-from database.orm_query import orm_get_banner, orm_get_sections
+from database.orm_query import orm_get_banner, orm_get_section, orm_get_sections, orm_get_items_page
 from handlers.menu_engine import route
-from keyboards.inline import MenuCB, kb_level0, kb_sections
+from keyboards.inline import MenuCB, kb_level0, kb_sections, kb_items_list, get_inline_buttons
 
 
 @route(level=0, page="main")
@@ -59,7 +59,7 @@ async def _menu_sections(call, msg, data, session):
     sections = await orm_get_sections(session)
 
     # текст лучше брать из профиля, но минимально — можно так:
-    text = labels.get("sections_title", "📚 Разделы:") if isinstance(labels, dict) else "📚 Разделы:"
+    text = "📚 Разделы:"
 
 
     if msg.photo:
@@ -72,5 +72,51 @@ async def _menu_sections(call, msg, data, session):
             text=text,
             reply_markup=kb_sections(sections, labels),
         )
+
+    await call.answer()
+
+@route(level=2, page="section")
+async def menu_section_items(call, msg, data, session):
+    labels = ui_labels()
+
+    section_id = data.section
+    if not section_id:
+        await call.answer("Нет section id", show_alert=True)
+        return
+
+    page_num = data.p or 1
+
+    section = await orm_get_section(session, section_id)
+    section_title = section.title if section else f"Раздел #{section_id}"
+
+    page = await orm_get_items_page(session, section_id=section_id, page=page_num, per_page=6)
+
+    # 1) пусто
+    if not page.items:
+        text = f"Пока пусто в разделе «{section_title}»."
+        kb = get_inline_buttons(
+            btns={
+                labels["to_sections"]: MenuCB(level=1, page="sections").pack(),
+                labels["home_main"]: MenuCB(level=0, page="main").pack(),
+            },
+            sizes=(2,),
+        )
+
+        if msg.photo:
+            await msg.edit_caption(caption=text, reply_markup=kb)
+        else:
+            await msg.edit_text(text=text, reply_markup=kb)
+
+        await call.answer()
+        return
+
+    # 2) список + пагинация
+    text = f"🧩 {section_title}\nСтр. {page.page}/{page.pages}"
+    kb = kb_items_list(section_id, page, labels)
+
+    if msg.photo:
+        await msg.edit_caption(caption=text, reply_markup=kb)
+    else:
+        await msg.edit_text(text=text, reply_markup=kb)
 
     await call.answer()
