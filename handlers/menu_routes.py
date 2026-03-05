@@ -1,15 +1,22 @@
 from __future__ import annotations
 
-from aiogram.types import InputMediaPhoto
-from aiogram import types
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from aiogram import types
+
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from common.tg_msg import cap, safe_text, replace_with_photo
 from config import settings
 from common.ui import ui_labels, ui_msg
-from database.orm_query import orm_get_banner, orm_get_section, orm_get_sections, orm_get_items_page, orm_get_item
+from database.orm_query import (
+    orm_get_banner, orm_get_section, orm_get_sections, orm_get_items_page, orm_get_item
+)
 from handlers.menu_engine import route
 from keyboards.inline import MenuCB, kb_level0, kb_sections, kb_items_list, get_inline_buttons
 
+_REGISTERED = False
 
 async def render_banner(
     msg: types.Message,
@@ -35,6 +42,7 @@ async def render_banner(
         caption = cap(safe_text(banner.description or ""))
         if edit:
             if msg.photo:
+                from aiogram.types import InputMediaPhoto
                 media = InputMediaPhoto(media=banner.photo, caption=caption)
                 await msg.edit_media(media=media, reply_markup=kb)
             else:
@@ -66,10 +74,21 @@ async def render_banner(
     return True
 
 
-@route(level=0, page="main")
-@route(level=0, page="about")
-@route(level=0, page="help")
-@route(level=0, page="contacts")
+def register_menu_routes() -> None:
+    global _REGISTERED
+    if _REGISTERED:
+        return
+    _REGISTERED = True
+
+    from handlers.menu_engine import route
+
+    route(level=0, page="main")(_menu_banner)
+    route(level=0, page="about")(_menu_banner)
+    route(level=0, page="help")(_menu_banner)
+    route(level=0, page="contacts")(_menu_banner)
+    route(level=1, page="sections")(_menu_sections)
+    route(level=2, page="section")(menu_section_items)
+    route(level=3, page="item")(menu_item_card)
 
 async def _menu_banner(call: types.CallbackQuery, msg: types.Message, data: MenuCB, session: AsyncSession) -> None:
     ok = await render_banner(msg, session, page=data.page, edit=True)
@@ -78,7 +97,7 @@ async def _menu_banner(call: types.CallbackQuery, msg: types.Message, data: Menu
         return
     await call.answer()
 
-@route(level=1, page="sections")
+
 async def _menu_sections(
     call: types.CallbackQuery,
     msg: types.Message,
@@ -107,7 +126,7 @@ async def _menu_sections(
 
     await call.answer()
 
-@route(level=2, page="section")
+
 async def menu_section_items(
     call: types.CallbackQuery,
     msg: types.Message,
@@ -160,7 +179,7 @@ async def menu_section_items(
     await call.answer()
 
 
-@route(level=3, page="item")
+
 async def menu_item_card(
     call: types.CallbackQuery,
     msg: types.Message,
@@ -202,6 +221,7 @@ async def menu_item_card(
         caption = cap(text)
 
         if msg.photo:
+            from aiogram.types import InputMediaPhoto
             media = InputMediaPhoto(media=item.photo, caption=caption)
             await msg.edit_media(media=media, reply_markup=kb)
         else:

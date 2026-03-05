@@ -19,6 +19,7 @@ from handlers.errors import router as errors_router
 
 from handlers.user_private import user_private_router
 from handlers.admin_cms import admin_cms_router
+from handlers.menu_routes import register_menu_routes
 
 from profiles.registry import get_profile
 
@@ -31,6 +32,7 @@ bot = DebugBot(
 )
 
 dp = Dispatcher()
+register_menu_routes()  # <-- ВАЖНО: до start_polling, один раз за процесс
 dp.include_router(errors_router)
 
 # ----------------------------

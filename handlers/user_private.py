@@ -2,20 +2,17 @@
 from __future__ import annotations
 
 import logging
-import handlers.menu_routes  # noqa: F401
+
 from aiogram import Router, types
-from aiogram.filters import CommandStart, Command
 from aiogram.exceptions import TelegramBadRequest
+from aiogram.filters import Command, CommandStart
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from common.tg_msg import cap, safe_text
-from common.ui import ui_labels
-from config import settings
-from database.orm_query import orm_get_or_create_user, orm_get_banner
+from database.orm_query import orm_get_or_create_user
 from filters.chat_types import ChatTypeFilter
 from handlers.menu_engine import dispatch_menu
-from keyboards.inline import MenuCB
 from handlers.menu_routes import render_banner
+from keyboards.inline import MenuCB
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +71,7 @@ async def on_menu_cb(
         handled = await dispatch_menu(call, msg, callback_data, session)
         if not handled:
             await call.answer("Неизвестное действие", show_alert=False)
+        # если handled=True — роут уже сам сделал edit + call.answer()
     except TelegramBadRequest as e:
         if "message is not modified" not in str(e):
             logger.warning("Menu edit failed: %s", e)
