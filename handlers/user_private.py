@@ -125,6 +125,56 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
     labels = ui_labels()
 
     try:
+                # -------------------------
+        # ACTION ROUTER (new)
+        # -------------------------
+        if callback_data.action == "sections":
+            sections = await orm_get_sections(session)
+            text = ui_msg("sections_title", "📚 Разделы:")
+            labels = ui_labels()
+
+            if msg.photo:
+                await msg.edit_caption(caption=text, reply_markup=kb_sections(sections, labels))
+            else:
+                await msg.edit_text(text=text, reply_markup=kb_sections(sections, labels))
+
+            await call.answer()
+            return
+
+        if callback_data.action == "page":
+            # page must be one of: main/about/help/contacts
+            banner = await orm_get_banner(session, callback_data.page)
+            if not banner:
+                await call.answer("Страница не найдена", show_alert=True)
+                return
+
+            # дальше можешь просто переиспользовать твой текущий LEVEL 0 код
+            # (по сути копипаста 1-в-1)
+            if banner.photo:
+                if msg.photo:
+                    media = InputMediaPhoto(media=banner.photo, caption=_cap(_safe_text(banner.description or "")))
+                    await msg.edit_media(media=media, reply_markup=kb_level0(ui_labels(), enable_booking=settings.ENABLE_BOOKING))
+                else:
+                    await _replace_with_photo(
+                        msg,
+                        photo=banner.photo,
+                        caption=_cap(_safe_text(banner.description or "")),
+                        reply_markup=kb_level0(ui_labels(), enable_booking=settings.ENABLE_BOOKING),
+                    )
+            else:
+                if msg.photo:
+                    await msg.edit_caption(
+                        caption=_cap(_safe_text(banner.description or "")),
+                        reply_markup=kb_level0(ui_labels(), enable_booking=settings.ENABLE_BOOKING),
+                    )
+                else:
+                    await msg.edit_text(
+                        text=_safe_text(banner.description or ""),
+                        reply_markup=kb_level0(ui_labels(), enable_booking=settings.ENABLE_BOOKING),
+                    )
+
+            await call.answer()
+            return
         # -------------------------
         # LEVEL 0: баннеры (main/about/help/contacts)
         # -------------------------

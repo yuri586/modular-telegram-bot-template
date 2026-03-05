@@ -56,13 +56,13 @@ def kb_level0(
         btns["📖 Мои записи"] = BookingCB(action="my").pack()
 
     btns.update(
-    {
-        labels["sections"]: MenuCB(level=1, page="sections").pack(),
-        labels["about"]: MenuCB(level=0, page="about").pack(),
-        labels["help"]: MenuCB(level=0, page="help").pack(),
-        labels["contacts"]: MenuCB(level=0, page="contacts").pack(),
-    }
-)
+        {
+            labels["sections"]: MenuCB(level=1, page="sections", action="sections").pack(),
+            labels["about"]: MenuCB(level=0, page="about", action="page").pack(),
+            labels["help"]: MenuCB(level=0, page="help", action="page").pack(),
+            labels["contacts"]: MenuCB(level=0, page="contacts", action="page").pack(),
+        }
+    )
 
     if enable_booking:
         return get_inline_buttons(btns=btns, sizes=(2, 2, 2))
