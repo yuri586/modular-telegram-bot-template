@@ -60,7 +60,11 @@ async def help_cmd(message: types.Message, session: AsyncSession) -> None:
 
 
 @user_private_router.callback_query(MenuCB.filter())
-async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: AsyncSession) -> None:
+async def on_menu_cb(
+    call: types.CallbackQuery,
+    callback_data: MenuCB,
+    session: AsyncSession,
+) -> None:
     msg = call.message
     if not isinstance(msg, types.Message):
         await call.answer()
