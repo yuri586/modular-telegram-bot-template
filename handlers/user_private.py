@@ -216,22 +216,7 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
             return
 
         # -------------------------
-        # LEVEL 1: список разделов
-        # -------------------------
-        if callback_data.level == 1 and callback_data.page == "sections":
-            sections = await orm_get_sections(session)
-
-            text = ui_msg("sections_title", "📚 Разделы:")
-
-            labels = ui_labels()
-
-            if msg.photo:
-                await msg.edit_caption(caption=text, reply_markup=kb_sections(sections, labels))
-            else:
-                await msg.edit_text(text=text, reply_markup=kb_sections(sections, labels))
-
-            await call.answer()
-            return
+        
 
         
 
