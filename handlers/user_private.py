@@ -14,7 +14,8 @@ from config import settings
 from database.orm_query import orm_get_or_create_user, orm_get_banner
 from filters.chat_types import ChatTypeFilter
 from handlers.menu_engine import dispatch_menu
-from keyboards.inline import MenuCB, kb_level0
+from keyboards.inline import MenuCB
+from handlers.menu_routes import render_banner
 
 logger = logging.getLogger(__name__)
 
@@ -34,8 +35,6 @@ def _missing_page_hint(page: str) -> str:
 
 @user_private_router.message(CommandStart())
 async def start_cmd(message: types.Message, session: AsyncSession) -> None:
-    labels = ui_labels()
-
     from_user = message.from_user
     if not from_user:
         await message.answer("Не удалось определить пользователя.")
@@ -48,44 +47,16 @@ async def start_cmd(message: types.Message, session: AsyncSession) -> None:
         last_name=from_user.last_name,
     )
 
-    banner = await orm_get_banner(session, "main")
-    if not banner:
+    ok = await render_banner(message, session, page="main", edit=False)
+    if not ok:
         await message.answer(_missing_page_hint("main"))
-        return
-
-    if banner.photo:
-        await message.answer_photo(
-            photo=banner.photo,
-            caption=cap(safe_text(banner.description or "")),
-            reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING),
-        )
-    else:
-        await message.answer(
-            banner.description or "Добро пожаловать!",
-            reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING),
-        )
 
 
 @user_private_router.message(Command("help"))
 async def help_cmd(message: types.Message, session: AsyncSession) -> None:
-    labels = ui_labels()
-
-    banner = await orm_get_banner(session, "help")
-    if not banner:
+    ok = await render_banner(message, session, page="help", edit=False)
+    if not ok:
         await message.answer(_missing_page_hint("help"))
-        return
-
-    if banner.photo:
-        await message.answer_photo(
-            photo=banner.photo,
-            caption=cap(safe_text(banner.description or "")),
-            reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING),
-        )
-    else:
-        await message.answer(
-            safe_text(banner.description or ""),
-            reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING),
-        )
 
 
 @user_private_router.callback_query(MenuCB.filter())

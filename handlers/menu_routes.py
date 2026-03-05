@@ -11,46 +11,71 @@ from handlers.menu_engine import route
 from keyboards.inline import MenuCB, kb_level0, kb_sections, kb_items_list, get_inline_buttons
 
 
-@route(level=0, page="main")
-@route(level=0, page="about")
-@route(level=0, page="help")
-@route(level=0, page="contacts")
-async def _menu_banner(
-    call: types.CallbackQuery,
+async def render_banner(
     msg: types.Message,
-    data: MenuCB,
     session: AsyncSession,
-) -> None:
+    *,
+    page: str,
+    edit: bool,
+) -> bool:
+    """
+    Универсальный рендер баннера.
+    edit=False -> отправляет новое сообщение (для /start, /help)
+    edit=True  -> редактирует текущий экран (для inline меню)
+    Возвращает False если баннера нет в БД.
+    """
     labels = ui_labels()
-    banner = await orm_get_banner(session, data.page)
+    banner = await orm_get_banner(session, page)
     if not banner:
-        await call.answer("Страница не найдена", show_alert=True)
-        return
+        return False
 
-    caption = cap(safe_text(banner.description or ""))
+    kb = kb_level0(labels, enable_booking=settings.ENABLE_BOOKING)
 
     if banner.photo:
         caption = cap(safe_text(banner.description or ""))
-        kb = kb_level0(labels, enable_booking=settings.ENABLE_BOOKING)
-
-        if msg.photo:
-            media = InputMediaPhoto(media=banner.photo, caption=caption)
-            await msg.edit_media(media=media, reply_markup=kb)
+        if edit:
+            if msg.photo:
+                media = InputMediaPhoto(media=banner.photo, caption=caption)
+                await msg.edit_media(media=media, reply_markup=kb)
+            else:
+                await replace_with_photo(
+                    msg,
+                    photo=banner.photo,
+                    caption=caption,
+                    reply_markup=kb,
+                )
         else:
-            await replace_with_photo(
-                msg,
+            await msg.answer_photo(
                 photo=banner.photo,
                 caption=caption,
                 reply_markup=kb,
             )
-    else:
-        text = safe_text(banner.description or "")
-        kb = kb_level0(labels, enable_booking=settings.ENABLE_BOOKING)
+        return True
 
+    # no photo
+    text = safe_text(banner.description or "")
+
+    if edit:
         if msg.photo:
             await msg.edit_caption(caption=cap(text), reply_markup=kb)
         else:
             await msg.edit_text(text=text, reply_markup=kb)
+    else:
+        await msg.answer(text=text or "…", reply_markup=kb)
+
+    return True
+
+
+@route(level=0, page="main")
+@route(level=0, page="about")
+@route(level=0, page="help")
+@route(level=0, page="contacts")
+
+async def _menu_banner(call: types.CallbackQuery, msg: types.Message, data: MenuCB, session: AsyncSession) -> None:
+    ok = await render_banner(msg, session, page=data.page, edit=True)
+    if not ok:
+        await call.answer("Страница не найдена", show_alert=True)
+        return
     await call.answer()
 
 @route(level=1, page="sections")
