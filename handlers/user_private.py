@@ -2,15 +2,15 @@
 from __future__ import annotations
 
 import logging
-from profiles.registry import get_profile
+import handlers.menu_routes  # noqa: F401  (важно: чтобы декораторы выполнились)
 from aiogram import Router, types
 from aiogram.filters import CommandStart, Command
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InputMediaPhoto
 from sqlalchemy.ext.asyncio import AsyncSession
-from common.ui import ui_labels
-from config import settings
 from common.ui import ui_labels, ui_msg
+from config import settings
+
 from database.orm_query import (
     orm_get_or_create_user,
     orm_get_sections,
@@ -19,10 +19,12 @@ from database.orm_query import (
     orm_get_items_page,
     orm_get_item,
 )
+from handlers.menu_engine import dispatch_menu
 from filters.chat_types import ChatTypeFilter
 from keyboards.inline import MenuCB, kb_level0, kb_sections, kb_items_list, get_inline_buttons
-from profiles.registry import get_profile
+
 logger = logging.getLogger(__name__)
+
 
 CAPTION_LIMIT = 1024
 
@@ -125,6 +127,9 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
     labels = ui_labels()
 
     try:
+        handled = await dispatch_menu(call, msg, callback_data, session)
+        if handled:
+            return
                 # -------------------------
         # ACTION ROUTER (new)
         # -------------------------
