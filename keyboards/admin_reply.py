@@ -1,8 +1,9 @@
 # keyboards/admin_reply.py
 from __future__ import annotations
 
-from common.capabilities import Caps, caps
+from common.capabilities import Caps, caps as get_caps
 from keyboards.reply import get_keyboard
+from aiogram.types import ReplyKeyboardMarkup
 
 
 def _sizes_for(n: int) -> tuple[int, ...]:
@@ -20,8 +21,8 @@ def _sizes_for(n: int) -> tuple[int, ...]:
     return tuple(sizes)
 
 
-def admin_kb(c: Caps | None = None):
-    c = c or caps()
+def admin_kb(c: Caps | None = None)-> ReplyKeyboardMarkup:
+    c = c or get_caps()
 
     btns: list[str] = ["Контент"]  # core (всегда)
 
@@ -40,12 +41,12 @@ def admin_kb(c: Caps | None = None):
     )
 
 
-def shop_kb(c: Caps | None = None):
+def shop_kb(c: Caps | None = None)-> ReplyKeyboardMarkup:
     """
     Эта клава нужна ТОЛЬКО для shop-плагина.
     Если shop выключен, файл обычно никто не импортирует, но пусть будет корректно.
     """
-    c = c or caps()
+    c = c or get_caps()
     if not c.shop:
         # безопасный минимум (чтобы не было "пустой клавы")
         return get_keyboard(
