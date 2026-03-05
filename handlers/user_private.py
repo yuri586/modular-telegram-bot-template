@@ -64,6 +64,7 @@ user_private_router.message.filter(ChatTypeFilter(chat_types=["private"]))
 
 @user_private_router.message(CommandStart())
 async def start_cmd(message: types.Message, session: AsyncSession) -> None:
+    labels = ui_labels()
     from_user = message.from_user
     if not from_user:
         await message.answer("Не удалось определить пользователя.")
@@ -87,18 +88,19 @@ async def start_cmd(message: types.Message, session: AsyncSession) -> None:
         await message.answer_photo(
             photo=banner.photo,
             caption=_cap(_safe_text(banner.description or "")),
-            reply_markup=kb_level0(ui_labels(), enable_booking=settings.ENABLE_BOOKING),
+            reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING),
         )
     else:
         await message.answer(
             banner.description or "Добро пожаловать!",
-            reply_markup=kb_level0(ui_labels(), enable_booking=settings.ENABLE_BOOKING),
+            reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING),
         )
 
 
 
 @user_private_router.message(Command("help"))
 async def help_cmd(message: types.Message, session: AsyncSession):
+    labels = ui_labels()
     banner = await orm_get_banner(session, "help")
     if not banner:
         await message.answer(_missing_page_hint("help"))
@@ -108,10 +110,10 @@ async def help_cmd(message: types.Message, session: AsyncSession):
         await message.answer_photo(
             photo=banner.photo,
             caption=_cap(_safe_text(banner.description or "")),
-            reply_markup=kb_level0(ui_labels(), enable_booking=settings.ENABLE_BOOKING),
+            reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING),
         )
     else:
-        await message.answer(_safe_text(banner.description or ""), reply_markup=kb_level0(ui_labels(), enable_booking=settings.ENABLE_BOOKING))
+        await message.answer(_safe_text(banner.description or ""), reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING))
 
 @user_private_router.callback_query(MenuCB.filter())
 async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: AsyncSession):
@@ -136,24 +138,24 @@ async def on_menu_cb(call: types.CallbackQuery, callback_data: MenuCB, session: 
             if banner.photo:
                 if msg.photo:
                     media = InputMediaPhoto(media=banner.photo, caption=_cap(_safe_text(banner.description or "")))
-                    await msg.edit_media(media=media, reply_markup=kb_level0(ui_labels(), enable_booking=settings.ENABLE_BOOKING))
+                    await msg.edit_media(media=media, reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING))
                 else:
                     await _replace_with_photo(
                         msg,
                         photo=banner.photo,
                         caption=_cap(_safe_text(banner.description or "")),
-                        reply_markup=kb_level0(ui_labels(), enable_booking=settings.ENABLE_BOOKING),
+                        reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING),
                     )
             else:
                 if msg.photo:
                     await msg.edit_caption(
                         caption=_cap(_safe_text(banner.description or "")),
-                        reply_markup=kb_level0(ui_labels(), enable_booking=settings.ENABLE_BOOKING),
+                        reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING),
                     )
                 else:
                     await msg.edit_text(
                         text=_safe_text(banner.description or ""),
-                        reply_markup=kb_level0(ui_labels(), enable_booking=settings.ENABLE_BOOKING),
+                        reply_markup=kb_level0(labels, enable_booking=settings.ENABLE_BOOKING),
                     )
             await call.answer()
             return
