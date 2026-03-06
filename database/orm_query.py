@@ -409,26 +409,6 @@ BOOKING_STATUS_FILTERS: dict[int, tuple[str, ...] | None] = {
     4: None,  # all
 }
 
-async def orm_add_booking(
-    session: AsyncSession,
-    *,
-    tg_id: int,
-    service_id: int,
-    slot_id: int | None,
-    name: str | None,
-    phone: str | None,
-):
-    booking = Booking(
-        tg_id=tg_id,
-        service_id=service_id,
-        slot_id=slot_id,
-        customer_name=name,
-        customer_phone=phone,
-    )
-    session.add(booking)
-    await session.commit()
-    return booking
-
 
 async def orm_get_user_bookings(
     session: AsyncSession,
@@ -502,15 +482,25 @@ async def orm_cancel_user_booking(
 
 
 async def _release_slot_if_no_active_bookings(session: AsyncSession, slot_id: int) -> None:
-    active_slot_count_stmt = select(func.count()).where(
-        Booking.slot_id == slot_id,
-        Booking.status.in_(ACTIVE_BOOKING_STATUSES),
-    )
-    active_slot_count = int((await session.execute(active_slot_count_stmt)).scalar_one())
-    if active_slot_count == 0:
-        await session.execute(
-            update(TimeSlot).where(TimeSlot.id == slot_id).values(is_booked=False)
+    active_exists = (
+        select(1)
+        .where(
+            Booking.slot_id == slot_id,
+            Booking.status.in_(ACTIVE_BOOKING_STATUSES),
         )
+        .exists()
+    )
+
+    await session.execute(
+        update(TimeSlot)
+        .where(
+            TimeSlot.id == slot_id,
+            TimeSlot.is_booked == True,  # noqa: E712
+            ~active_exists,
+        )
+        .values(is_booked=False)
+    )
+    # commit НЕ ДЕЛАЕМ
 
 
 async def orm_get_bookings_page(
@@ -789,11 +779,6 @@ async def orm_get_timeslots_page(
 
 
 
-async def orm_set_timeslot_booked(session: AsyncSession, slot_id: int, booked: bool) -> None:
-    await session.execute(
-        update(TimeSlot).where(TimeSlot.id == slot_id).values(is_booked=booked)
-    )
-    await session.commit()
 
 
 async def orm_add_timeslot(
