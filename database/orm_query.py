@@ -409,26 +409,6 @@ BOOKING_STATUS_FILTERS: dict[int, tuple[str, ...] | None] = {
     4: None,  # all
 }
 
-async def orm_add_booking(
-    session: AsyncSession,
-    *,
-    tg_id: int,
-    service_id: int,
-    slot_id: int | None,
-    name: str | None,
-    phone: str | None,
-):
-    booking = Booking(
-        tg_id=tg_id,
-        service_id=service_id,
-        slot_id=slot_id,
-        customer_name=name,
-        customer_phone=phone,
-    )
-    session.add(booking)
-    await session.commit()
-    return booking
-
 
 async def orm_get_user_bookings(
     session: AsyncSession,
@@ -789,11 +769,6 @@ async def orm_get_timeslots_page(
 
 
 
-async def orm_set_timeslot_booked(session: AsyncSession, slot_id: int, booked: bool) -> None:
-    await session.execute(
-        update(TimeSlot).where(TimeSlot.id == slot_id).values(is_booked=booked)
-    )
-    await session.commit()
 
 
 async def orm_add_timeslot(
