@@ -1,10 +1,9 @@
 # Модерация контента ботом в группах.
-from aiogram import Bot
+from string import punctuation
+
+from aiogram import Bot, F, Router, types
 from aiogram.filters import Command
 
-
-from string import punctuation
-from aiogram import types, F, Router
 from filters.chat_types import ChatTypeFilter
 
 user_group_router = Router()

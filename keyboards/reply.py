@@ -13,18 +13,17 @@ keyboards/reply.py
 """
 
 from __future__ import annotations
+
+from collections.abc import Sequence
 from typing import cast
 
-from typing import Optional, Sequence
-
 from aiogram.types import (
-    ReplyKeyboardMarkup,
-    ReplyKeyboardRemove,
     KeyboardButton,
     KeyboardButtonPollType,
+    ReplyKeyboardMarkup,
+    ReplyKeyboardRemove,
 )
 from aiogram.utils.keyboard import ReplyKeyboardBuilder
-
 
 # ------------------------------------------------------------
 # 0) Удаление клавиатуры
@@ -95,9 +94,9 @@ start_kb_builder_plus.row(KeyboardButton(text="Оставить отзыв"))
 # ------------------------------------------------------------
 def get_keyboard(
     *btns: str,
-    placeholder: Optional[str] = None,
-    request_contact: Optional[int] = None,
-    request_location: Optional[int] = None,
+    placeholder: str | None = None,
+    request_contact: int | None = None,
+    request_location: int | None = None,
     sizes: Sequence[int] = (2,),
 ) -> ReplyKeyboardMarkup:
     """

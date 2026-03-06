@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from config import settings
 from profiles.registry import get_profile
+from profiles.ui_contract import UITexts  # если нужно
+
 
 def ui_labels() -> dict[str, str]:
     profile = get_profile(settings.DEMO_PROFILE)
@@ -18,7 +20,8 @@ def ui_labels() -> dict[str, str]:
 
     return labels
 
-from profiles.ui_contract import UITexts  # если нужно
+
+
 
 def ui_texts() -> UITexts:
     profile = get_profile(settings.DEMO_PROFILE)

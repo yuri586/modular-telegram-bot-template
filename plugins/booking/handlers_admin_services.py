@@ -4,21 +4,12 @@ import logging
 from decimal import Decimal, InvalidOperation
 
 from aiogram import Bot, F, Router, types
-from aiogram.filters import Command, StateFilter
 from aiogram.exceptions import TelegramBadRequest
+from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from filters.chat_types import ChatTypeFilter, IsAdmin
-from keyboards.admin_reply import ADMIN_KB  # твоя основная админ reply-клава
-from keyboards.inline import (
-    ServiceAdminCB,
-    kb_admin_timeslots,
-    kb_services_admin_list,
-    kb_service_admin_card,
-    kb_service_admin_purge_confirm,
-)
 from database.orm_query import (
     orm_add_service,
     orm_delete_service,
@@ -30,6 +21,15 @@ from database.orm_query import (
     orm_purge_service_with_dependencies,
     orm_toggle_service_active,
     orm_update_service,
+)
+from filters.chat_types import ChatTypeFilter, IsAdmin
+from keyboards.admin_reply import ADMIN_KB  # твоя основная админ reply-клава
+from keyboards.inline import (
+    ServiceAdminCB,
+    kb_admin_timeslots,
+    kb_service_admin_card,
+    kb_service_admin_purge_confirm,
+    kb_services_admin_list,
 )
 
 logger = logging.getLogger(__name__)

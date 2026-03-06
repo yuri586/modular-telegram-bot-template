@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Awaitable, Callable
+from typing import TYPE_CHECKING
 
 from keyboards.inline import MenuCB
 
@@ -43,7 +44,7 @@ def route(level: int, page: str, action: str | None = None):
     return deco
 
 
-async def dispatch_menu(call: "types.CallbackQuery", msg: "types.Message", data: MenuCB, session: "AsyncSession") -> bool:
+async def dispatch_menu(call: types.CallbackQuery, msg: types.Message, data: MenuCB, session: AsyncSession) -> bool:
     key = Key(data.level, data.page, data.action)
     fn = ROUTES.get(key)
     if not fn:

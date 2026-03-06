@@ -1,9 +1,11 @@
 # keyboards/admin_reply.py
 from __future__ import annotations
 
-from common.capabilities import Caps, caps as get_caps
-from keyboards.reply import get_keyboard
 from aiogram.types import ReplyKeyboardMarkup
+
+from common.capabilities import Caps
+from common.capabilities import caps as get_caps
+from keyboards.reply import get_keyboard
 
 
 def _sizes_for(n: int) -> tuple[int, ...]:

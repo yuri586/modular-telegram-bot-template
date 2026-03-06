@@ -1,22 +1,12 @@
 # database/models.py
 from __future__ import annotations
 
+from datetime import date, time
 from decimal import Decimal
 
-from sqlalchemy import (
-    BigInteger,
-    DateTime,
-    ForeignKey,
-    Numeric,
-    String,
-    Text,
-    func,
-    Date,
-    Time,
-    UniqueConstraint
-)
+from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Numeric, String, Text, Time, UniqueConstraint, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
-from datetime import date, time
+
 
 class Base(DeclarativeBase):
     __abstract__ = True
@@ -63,7 +53,7 @@ class Section(Base):
     photo: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # связь: один Section -> много ContentItem
-    items: Mapped[list["ContentItem"]] = relationship(
+    items: Mapped[list[ContentItem]] = relationship(
         back_populates="section",
         cascade="all, delete-orphan",
         order_by="ContentItem.sort_order",
@@ -102,7 +92,7 @@ class ContentItem(Base):
     # опционально: “скрыть, но не удалить”
     is_active: Mapped[bool] = mapped_column(default=True)
 
-    section: Mapped["Section"] = relationship(back_populates="items")
+    section: Mapped[Section] = relationship(back_populates="items")
 
 
 # ----------------------------

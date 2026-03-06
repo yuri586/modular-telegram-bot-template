@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from decimal import Decimal, InvalidOperation
 import logging
+from decimal import Decimal, InvalidOperation
 
 from aiogram import F, Router, types
 from aiogram.filters import Command, StateFilter
@@ -18,10 +18,9 @@ from database.orm_query import (
     orm_update_product,
 )
 from filters.chat_types import ChatTypeFilter, IsAdmin
-from keyboards.inline import get_inline_buttons
 from keyboards.admin_reply import ADMIN_KB
+from keyboards.inline import get_inline_buttons
 from keyboards.reply import get_keyboard
-
 
 logger = logging.getLogger(__name__)
 

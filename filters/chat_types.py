@@ -1,8 +1,7 @@
-from aiogram.filters import Filter
 from aiogram import types
+from aiogram.filters import Filter
 
 from config import settings
-
 
 
 class ChatTypeFilter(Filter):
