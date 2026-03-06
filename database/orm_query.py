@@ -1,7 +1,8 @@
 # database/orm_query.py
 from __future__ import annotations
 
-from decimal import Decimal, ROUND_HALF_UP
+from datetime import date, time
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, cast
 
 from sqlalchemy import delete, func, select, update
@@ -10,21 +11,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from database.models import (
-    TimeSlot,
     Banner,
+    Booking,
     ContentItem,
+    LeadRequest,
     Product,
     Section,
-    User,
     Service,
-    Booking,
-    LeadRequest,
+    TimeSlot,
+    User,
 )
 from utils.paginator import Page, paginate
-from datetime import date, time
-
-
-
 
 # ----------------------------
 # PRODUCTS (plugin / demo)

@@ -7,14 +7,12 @@ if TYPE_CHECKING:
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from common.tg_msg import cap, safe_text, replace_with_photo
-from config import settings
+from common.tg_msg import cap, replace_with_photo, safe_text
 from common.ui import ui_labels, ui_msg
-from database.orm_query import (
-    orm_get_banner, orm_get_section, orm_get_sections, orm_get_items_page, orm_get_item
-)
+from config import settings
+from database.orm_query import orm_get_banner, orm_get_item, orm_get_items_page, orm_get_section, orm_get_sections
 from handlers.menu_engine import route
-from keyboards.inline import MenuCB, kb_level0, kb_sections, kb_items_list, get_inline_buttons
+from keyboards.inline import MenuCB, get_inline_buttons, kb_items_list, kb_level0, kb_sections
 
 _REGISTERED = False
 
@@ -80,7 +78,6 @@ def register_menu_routes() -> None:
         return
     _REGISTERED = True
 
-    from handlers.menu_engine import route
 
     route(level=0, page="main")(_menu_banner)
     route(level=0, page="about")(_menu_banner)

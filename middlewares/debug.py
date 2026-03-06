@@ -1,11 +1,12 @@
 
 #pprint(event.model_dump(), width=120)
 
+from pprint import pprint
+
 from aiogram import BaseMiddleware
 from aiogram.types import Update
-from pprint import pprint
-from config import settings
 
+from config import settings
 
 
 class DebugUpdateMiddleware(BaseMiddleware):

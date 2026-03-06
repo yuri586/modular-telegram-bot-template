@@ -7,21 +7,19 @@ from aiogram import Dispatcher, types
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
-from common.debug_bot import DebugBot
 from common.bot_cmds_list import private_commands
 from common.capabilities import caps
+from common.capabilities import caps as get_caps
+from common.debug_bot import DebugBot
 from common.logging import setup_logging
 from config import settings
 from database.engine import session_maker
+from handlers.admin_cms import admin_cms_router
+from handlers.errors import router as errors_router
+from handlers.menu_routes import register_menu_routes
+from handlers.user_private import user_private_router
 from middlewares.db import DataBaseSession
 from middlewares.debug import DebugUpdateMiddleware
-
-from handlers.errors import router as errors_router
-
-from handlers.user_private import user_private_router
-from handlers.admin_cms import admin_cms_router
-from handlers.menu_routes import register_menu_routes
-from common.capabilities import caps as get_caps
 from profiles.registry import get_profile
 
 # ----------------------------
@@ -59,10 +57,10 @@ dp.include_router(admin_cms_router)
 
 
 if c.booking:
-    from plugins.booking.handlers_user_booking import booking_user_router
+    from plugins.booking.handlers_admin_booking import bookings_admin_router
     from plugins.booking.handlers_admin_services import services_admin_router
     from plugins.booking.handlers_admin_timeslots import timeslots_admin_router
-    from plugins.booking.handlers_admin_booking import bookings_admin_router
+    from plugins.booking.handlers_user_booking import booking_user_router
 
     dp.include_router(booking_user_router)
     dp.include_router(services_admin_router)

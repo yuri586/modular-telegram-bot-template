@@ -1,16 +1,16 @@
 from __future__ import annotations
 
-from typing import Mapping, cast
+from collections.abc import Mapping
+from datetime import date
+from typing import cast
 
 from aiogram import types
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import InlineKeyboardButton
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+from database.models import Booking, ContentItem, Section, Service, TimeSlot
 from utils.paginator import Page
-from database.models import Section, ContentItem, Service, TimeSlot, Booking
-
-from datetime import date
 
 
 # ----------------------------

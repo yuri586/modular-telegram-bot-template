@@ -5,39 +5,36 @@ import re
 from datetime import date
 
 from aiogram import F, Router, types
-from aiogram.filters import Command
 from aiogram.exceptions import TelegramBadRequest
+from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import KeyboardButton, ReplyKeyboardMarkup, ReplyKeyboardRemove
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from common.ui import ui_labels
-
 from database.orm_query import (
-    orm_get_or_create_user,
-    orm_set_user_phone,
-    orm_get_services,
-    orm_get_service,
-    orm_get_timeslots_days,
-    orm_get_timeslots_by_day,
-    orm_get_timeslot,
-    orm_create_booking_for_slot,
-    orm_get_user_bookings,
-    orm_get_user_booking,
     orm_cancel_user_booking,
+    orm_create_booking_for_slot,
+    orm_get_or_create_user,
+    orm_get_service,
+    orm_get_services,
+    orm_get_timeslot,
+    orm_get_timeslots_by_day,
+    orm_get_timeslots_days,
+    orm_get_user_booking,
+    orm_get_user_bookings,
+    orm_set_user_phone,
 )
 from filters.chat_types import ChatTypeFilter
-from config import settings
-from profiles.registry import get_profile
 from keyboards.inline import (
     BookingCB,
-    kb_booking_services,
-    kb_booking_days,
-    kb_booking_times,
     kb_booking_confirm,
-    kb_booking_my_list,
+    kb_booking_days,
     kb_booking_my_card,
+    kb_booking_my_list,
+    kb_booking_services,
+    kb_booking_times,
 )
 
 logger = logging.getLogger(__name__)

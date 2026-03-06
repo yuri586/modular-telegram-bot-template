@@ -1,5 +1,5 @@
 # common/debug_bot.py
-from typing import Any, Optional
+from typing import Any
 
 from aiogram import Bot
 from aiogram.methods import TelegramMethod
@@ -11,7 +11,7 @@ class DebugBot(Bot):
     async def __call__(
         self,
         method: TelegramMethod[Any],
-        request_timeout: Optional[int] = None,
+        request_timeout: int | None = None,
     ) -> Any:
         if settings.DEBUG and settings.DEBUG_OUTGOING:
             name = method.__class__.__name__
