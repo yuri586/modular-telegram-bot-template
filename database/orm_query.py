@@ -482,15 +482,25 @@ async def orm_cancel_user_booking(
 
 
 async def _release_slot_if_no_active_bookings(session: AsyncSession, slot_id: int) -> None:
-    active_slot_count_stmt = select(func.count()).where(
-        Booking.slot_id == slot_id,
-        Booking.status.in_(ACTIVE_BOOKING_STATUSES),
-    )
-    active_slot_count = int((await session.execute(active_slot_count_stmt)).scalar_one())
-    if active_slot_count == 0:
-        await session.execute(
-            update(TimeSlot).where(TimeSlot.id == slot_id).values(is_booked=False)
+    active_exists = (
+        select(1)
+        .where(
+            Booking.slot_id == slot_id,
+            Booking.status.in_(ACTIVE_BOOKING_STATUSES),
         )
+        .exists()
+    )
+
+    await session.execute(
+        update(TimeSlot)
+        .where(
+            TimeSlot.id == slot_id,
+            TimeSlot.is_booked == True,  # noqa: E712
+            ~active_exists,
+        )
+        .values(is_booked=False)
+    )
+    # commit НЕ ДЕЛАЕМ
 
 
 async def orm_get_bookings_page(
