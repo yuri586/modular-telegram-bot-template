@@ -32,3 +32,10 @@ def load_enabled_plugin_commands(caps: Caps) -> list[BotCommand]:
     for plugin in enabled_plugins(caps):
         commands.extend(plugin.get_commands())
     return commands
+
+
+def load_enabled_plugin_admin_buttons(caps: Caps) -> list[str]:
+    buttons: list[str] = []
+    for plugin in enabled_plugins(caps):
+        buttons.extend(plugin.get_admin_buttons())
+    return buttons

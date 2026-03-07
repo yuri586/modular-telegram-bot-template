@@ -33,9 +33,14 @@ def _commands() -> list[BotCommand]:
     ]
 
 
+def _admin_buttons() -> list[str]:
+    return ["Услуги", "Слоты", "Записи"]
+
+
 plugin = PluginSpec(
     name="booking",
     is_enabled=_enabled,
     get_routers=_routers,
     get_commands=_commands,
+    get_admin_buttons=_admin_buttons,
 )

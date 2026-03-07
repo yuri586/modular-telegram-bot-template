@@ -15,3 +15,4 @@ class PluginSpec:
     is_enabled: Callable[[Caps], bool]
     get_routers: Callable[[], list[Router]]
     get_commands: Callable[[], list[BotCommand]] = field(default=lambda: [])
+    get_admin_buttons: Callable[[], list[str]] = field(default=lambda: [])

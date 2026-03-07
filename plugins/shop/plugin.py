@@ -16,8 +16,13 @@ def _routers() -> list[Router]:
     return [shop_admin_router]
 
 
+def _admin_buttons() -> list[str]:
+    return ["Товары"]
+
+
 plugin = PluginSpec(
     name="shop",
     is_enabled=_enabled,
     get_routers=_routers,
+    get_admin_buttons=_admin_buttons,
 )

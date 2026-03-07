@@ -1,4 +1,3 @@
-# keyboards/admin_reply.py
 from __future__ import annotations
 
 from aiogram.types import ReplyKeyboardMarkup
@@ -6,6 +5,7 @@ from aiogram.types import ReplyKeyboardMarkup
 from common.capabilities import Caps
 from common.capabilities import caps as get_caps
 from keyboards.reply import get_keyboard
+from plugins.registry import load_enabled_plugin_admin_buttons
 
 
 def _sizes_for(n: int) -> tuple[int, ...]:
@@ -23,18 +23,11 @@ def _sizes_for(n: int) -> tuple[int, ...]:
     return tuple(sizes)
 
 
-def admin_kb(c: Caps | None = None)-> ReplyKeyboardMarkup:
+def admin_kb(c: Caps | None = None) -> ReplyKeyboardMarkup:
     c = c or get_caps()
 
-    btns: list[str] = ["Контент"]  # core (всегда)
-
-    # booking plugin
-    if c.booking:
-        btns += ["Услуги", "Слоты", "Записи"]
-
-    # shop plugin
-    if c.shop:
-        btns += ["Товары"]
+    btns: list[str] = ["Контент"]
+    btns += load_enabled_plugin_admin_buttons(c)
 
     return get_keyboard(
         *btns,
@@ -43,14 +36,9 @@ def admin_kb(c: Caps | None = None)-> ReplyKeyboardMarkup:
     )
 
 
-def shop_kb(c: Caps | None = None)-> ReplyKeyboardMarkup:
-    """
-    Эта клава нужна ТОЛЬКО для shop-плагина.
-    Если shop выключен, файл обычно никто не импортирует, но пусть будет корректно.
-    """
+def shop_kb(c: Caps | None = None) -> ReplyKeyboardMarkup:
     c = c or get_caps()
     if not c.shop:
-        # безопасный минимум (чтобы не было "пустой клавы")
         return get_keyboard(
             "Контент",
             placeholder="Админ: выбери действие",
@@ -66,6 +54,5 @@ def shop_kb(c: Caps | None = None)-> ReplyKeyboardMarkup:
     )
 
 
-# обратная совместимость: старые импорты ADMIN_KB/SHOP_KB не ломаем
 ADMIN_KB = admin_kb()
 SHOP_KB = shop_kb()
