@@ -9,7 +9,10 @@ from aiogram.filters.callback_data import CallbackData
 from aiogram.types import InlineKeyboardButton
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+from common.capabilities import caps as get_caps
 from database.models import Booking, ContentItem, Section, Service, TimeSlot
+from keyboards.callbacks import BookingCB, MenuCB
+from plugins.registry import load_enabled_plugin_menu_buttons
 from utils.paginator import Page
 
 
@@ -35,36 +38,30 @@ def get_inline_buttons(
 # ----------------------------
 # USER MENU CALLBACKS
 # ----------------------------
-class MenuCB(CallbackData, prefix="m"):
-    level: int
-    page: str = "main"         # main/about/help/contacts/sections/section/item
-    section: int | None = None
-    item: int | None = None
-    p: int = 1                 # page for pagination
-    action: str | None = None  # future: buy/add/del/inc/dec etc.
+
 
 
 def kb_level0(
     labels: Mapping[str, str],
-    *,
-    enable_booking: bool = True,
 ) -> types.InlineKeyboardMarkup:
+    c = get_caps()
+    plugin_btns = load_enabled_plugin_menu_buttons(c)
+
     btns: dict[str, str] = {}
 
-    if enable_booking:
-        btns["📅 Записаться"] = BookingCB(action="services").pack()
-        btns["📖 Мои записи"] = BookingCB(action="my").pack()
+    for text, callback_data in plugin_btns:
+        btns[text] = callback_data
 
     btns.update(
-    {
-        labels["sections"]: MenuCB(level=1, page="sections").pack(),
-        labels["about"]: MenuCB(level=0, page="about").pack(),
-        labels["help"]: MenuCB(level=0, page="help").pack(),
-        labels["contacts"]: MenuCB(level=0, page="contacts").pack(),
-    }
-)
+        {
+            labels["sections"]: MenuCB(level=1, page="sections").pack(),
+            labels["about"]: MenuCB(level=0, page="about").pack(),
+            labels["help"]: MenuCB(level=0, page="help").pack(),
+            labels["contacts"]: MenuCB(level=0, page="contacts").pack(),
+        }
+    )
 
-    if enable_booking:
+    if plugin_btns:
         return get_inline_buttons(btns=btns, sizes=(2, 2, 2))
     return get_inline_buttons(btns=btns, sizes=(2, 2))
 
@@ -387,12 +384,7 @@ def kb_admin_item_card(section_id: int, item_id: int, p: int, *, is_active: bool
 
     return cast(types.InlineKeyboardMarkup, kb.adjust(2).as_markup())
 
-class BookingCB(CallbackData, prefix="b"):
-    action: str               # "services" | "days" | "times" | "confirm" | "commit" | "my" | "my_open" | "cancel"
-    service_id: int | None = None
-    day: str | None = None    # "YYYY-MM-DD"
-    slot_id: int | None = None
-    booking_id: int | None = None
+
 
 
 

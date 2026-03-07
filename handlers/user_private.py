@@ -12,7 +12,7 @@ from database.orm_query import orm_get_or_create_user
 from filters.chat_types import ChatTypeFilter
 from handlers.menu_engine import dispatch_menu
 from handlers.menu_routes import render_banner
-from keyboards.inline import MenuCB
+from keyboards.callbacks import MenuCB
 
 logger = logging.getLogger(__name__)
 

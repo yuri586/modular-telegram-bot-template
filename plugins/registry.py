@@ -39,3 +39,9 @@ def load_enabled_plugin_admin_buttons(caps: Caps) -> list[str]:
     for plugin in enabled_plugins(caps):
         buttons.extend(plugin.get_admin_buttons())
     return buttons
+
+def load_enabled_plugin_menu_buttons(caps: Caps) -> list[tuple[str, str]]:
+    buttons: list[tuple[str, str]] = []
+    for plugin in enabled_plugins(caps):
+        buttons.extend(plugin.get_menu_buttons())
+    return buttons

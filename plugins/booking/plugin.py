@@ -4,6 +4,7 @@ from aiogram import Router
 from aiogram.types import BotCommand
 
 from common.capabilities import Caps
+from keyboards.callbacks import BookingCB
 from plugins.contracts import PluginSpec
 
 
@@ -37,10 +38,18 @@ def _admin_buttons() -> list[str]:
     return ["Услуги", "Слоты", "Записи"]
 
 
+def _menu_buttons() -> list[tuple[str, str]]:
+    return [
+        ("📅 Записаться", BookingCB(action="services").pack()),
+        ("📖 Мои записи", BookingCB(action="my").pack()),
+    ]
+
+
 plugin = PluginSpec(
     name="booking",
     is_enabled=_enabled,
     get_routers=_routers,
     get_commands=_commands,
     get_admin_buttons=_admin_buttons,
+    get_menu_buttons=_menu_buttons,
 )
