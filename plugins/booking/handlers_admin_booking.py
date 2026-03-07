@@ -14,7 +14,8 @@ from database.orm_query import (
 )
 from filters.chat_types import ChatTypeFilter, IsAdmin
 from keyboards.admin_reply import ADMIN_KB
-from keyboards.inline import BookingAdminCB, kb_admin_booking_card, kb_admin_bookings
+from keyboards.callbacks import BookingAdminCB
+from keyboards.inline import kb_admin_booking_card, kb_admin_bookings
 
 logger = logging.getLogger(__name__)
 

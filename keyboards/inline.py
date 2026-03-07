@@ -5,13 +5,19 @@ from datetime import date
 from typing import cast
 
 from aiogram import types
-from aiogram.filters.callback_data import CallbackData
 from aiogram.types import InlineKeyboardButton
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from common.capabilities import caps as get_caps
 from database.models import Booking, ContentItem, Section, Service, TimeSlot
-from keyboards.callbacks import BookingCB, MenuCB
+from keyboards.callbacks import (
+    AdminCB,
+    BookingAdminCB,
+    BookingCB,
+    MenuCB,
+    ServiceAdminCB,
+    SlotAdminCB,
+)
 from plugins.registry import load_enabled_plugin_menu_buttons
 from utils.paginator import Page
 
@@ -136,19 +142,7 @@ def kb_items_list(
 # ----------------------------
 # ADMIN CMS CALLBACKS
 # ----------------------------
-class AdminCB(CallbackData, prefix="ac"):
-    action: str                 # "home" | "sections" | "items" | "toggle_mode" | "add" | "open" | "del" | "edit" | "toggle"
-    section: int | None = None
-    item: int | None = None
-    p: int = 1                  # page for items list
-    mode: int = 0  # 0=active, 1=hidden, 2=all
 
-class SlotAdminCB(CallbackData, prefix="ts"):
-    action: str               # "services" | "list" | "mode" | "open" | "add" | "edit" | "del" | "toggle_active" | "free" | "purge_ask" | "purge_do"
-    service: int | None = None
-    slot: int | None = None
-    p: int = 1
-    mode: int = 0
 
 def kb_admin_services_for_slots(services: list[Service]) -> types.InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
@@ -494,10 +488,7 @@ def kb_booking_my_card(booking_id: int, labels: Mapping[str, str]) -> types.Inli
     )
     return cast(types.InlineKeyboardMarkup, kb.as_markup())
 
-class ServiceAdminCB(CallbackData, prefix="svc"):
-    action: str                 # "list" | "open" | "add" | "edit" | "del" | "toggle" | "slots" | "purge_ask" | "purge_do"
-    service_id: int | None = None
-    show: int = 0               # 0=только активные, 1=включая скрытые
+
 
 
 
@@ -602,12 +593,7 @@ def kb_service_admin_purge_confirm(service_id: int, *, show: int) -> types.Inlin
     return cast(types.InlineKeyboardMarkup, kb.as_markup())
 
 
-class BookingAdminCB(CallbackData, prefix="abk"):
-    action: str                 # "home" | "list" | "mode" | "day_mode" | "open" | "confirm" | "cancel" | "done"
-    booking_id: int | None = None
-    p: int = 1
-    mode: int = 0
-    day_mode: int = 2
+
 
 
 def _booking_mode_title(mode: int) -> str:

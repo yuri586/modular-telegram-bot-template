@@ -18,3 +18,33 @@ class BookingCB(CallbackData, prefix="b"):
     day: str | None = None
     slot_id: int | None = None
     booking_id: int | None = None
+
+
+class AdminCB(CallbackData, prefix="ac"):
+    action: str
+    section: int | None = None
+    item: int | None = None
+    p: int = 1
+    mode: int = 0
+
+
+class SlotAdminCB(CallbackData, prefix="ts"):
+    action: str
+    service: int | None = None
+    slot: int | None = None
+    p: int = 1
+    mode: int = 0
+
+
+class ServiceAdminCB(CallbackData, prefix="svc"):
+    action: str
+    service_id: int | None = None
+    show: int = 0
+
+
+class BookingAdminCB(CallbackData, prefix="abk"):
+    action: str
+    booking_id: int | None = None
+    p: int = 1
+    mode: int = 0
+    day_mode: int = 2
