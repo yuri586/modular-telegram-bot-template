@@ -20,6 +20,7 @@ from handlers.menu_routes import register_menu_routes
 from handlers.user_private import user_private_router
 from middlewares.db import DataBaseSession
 from middlewares.debug import DebugUpdateMiddleware
+from plugins.registry import load_enabled_plugin_routers
 from profiles.registry import get_profile
 
 # ----------------------------
@@ -52,28 +53,10 @@ dp.include_router(admin_cms_router)
 
 
 # ----------------------------
-# OPTIONAL PLUGINS (toggle from .env via settings)
+# OPTIONAL PLUGINS
 # ----------------------------
-
-
-if c.booking:
-    from plugins.booking.handlers_admin_booking import bookings_admin_router
-    from plugins.booking.handlers_admin_services import services_admin_router
-    from plugins.booking.handlers_admin_timeslots import timeslots_admin_router
-    from plugins.booking.handlers_user_booking import booking_user_router
-
-    dp.include_router(booking_user_router)
-    dp.include_router(services_admin_router)
-    dp.include_router(timeslots_admin_router)
-    dp.include_router(bookings_admin_router)
-
-if c.groups:
-    from plugins.groups.handlers_user_group import user_group_router
-    dp.include_router(user_group_router)
-
-if c.shop:
-    from plugins.shop.handlers_admin_private import admin_router as shop_admin_router
-    dp.include_router(shop_admin_router)
+for router in load_enabled_plugin_routers(c):
+    dp.include_router(router)
 
 # ----------------------------
 # STARTUP
