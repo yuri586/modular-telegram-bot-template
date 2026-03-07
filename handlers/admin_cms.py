@@ -21,7 +21,8 @@ from database.orm_query import (
 )
 from filters.chat_types import ChatTypeFilter, IsAdmin
 from keyboards.admin_reply import ADMIN_KB
-from keyboards.inline import AdminCB, kb_admin_item_card, kb_admin_items, kb_admin_sections
+from keyboards.callbacks import AdminCB
+from keyboards.inline import kb_admin_item_card, kb_admin_items, kb_admin_sections
 
 logger = logging.getLogger(__name__)
 
