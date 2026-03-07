@@ -9,10 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from common.tg_msg import cap, replace_with_photo, safe_text
 from common.ui import ui_labels, ui_msg
-from config import settings
 from database.orm_query import orm_get_banner, orm_get_item, orm_get_items_page, orm_get_section, orm_get_sections
 from handlers.menu_engine import route
-from keyboards.inline import MenuCB, get_inline_buttons, kb_items_list, kb_level0, kb_sections
+from keyboards.callbacks import MenuCB
+from keyboards.inline import get_inline_buttons, kb_items_list, kb_level0, kb_sections
 
 _REGISTERED = False
 
@@ -34,7 +34,7 @@ async def render_banner(
     if not banner:
         return False
 
-    kb = kb_level0(labels, enable_booking=settings.ENABLE_BOOKING)
+    kb = kb_level0(labels)
 
     if banner.photo:
         caption = cap(safe_text(banner.description or ""))

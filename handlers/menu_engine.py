@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from keyboards.inline import MenuCB
+from keyboards.callbacks import MenuCB
 
 if TYPE_CHECKING:
     from aiogram import types

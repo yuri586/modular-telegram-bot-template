@@ -27,8 +27,8 @@ from database.orm_query import (
     orm_set_user_phone,
 )
 from filters.chat_types import ChatTypeFilter
+from keyboards.callbacks import BookingCB
 from keyboards.inline import (
-    BookingCB,
     kb_booking_confirm,
     kb_booking_days,
     kb_booking_my_card,
