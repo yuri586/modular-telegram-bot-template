@@ -4,6 +4,7 @@ from __future__ import annotations
 from aiogram.types import BotCommand
 
 from common.capabilities import Caps, caps
+from plugins.registry import load_enabled_plugin_commands
 
 
 def private_commands(c: Caps | None = None) -> list[BotCommand]:
@@ -15,19 +16,9 @@ def private_commands(c: Caps | None = None) -> list[BotCommand]:
         BotCommand(command="admin", description="Админ-панель"),
     ]
 
-    if c.booking:
-        cmds += [
-            BotCommand(command="booking", description="Записаться"),
-            BotCommand(command="mybookings", description="Мои записи"),
-            BotCommand(command="bookings", description="Записи (админ)"),
-        ]
-
-    # если появятся команды групп/магазина — добавим сюда так же:
-    # if c.groups: ...
-    # if c.shop: ...
-
+    cmds.extend(load_enabled_plugin_commands(c))
     return cmds
 
 
-# backward compat (чтобы старые импорты не падали)
+# backward compat
 private = private_commands()
