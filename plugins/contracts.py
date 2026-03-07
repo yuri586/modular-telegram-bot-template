@@ -1,0 +1,19 @@
+# plugins/contracts.py
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from aiogram import Router
+from aiogram.types import BotCommand
+
+from common.capabilities import Caps
+
+
+@dataclass(frozen=True)
+class PluginSpec:
+    name: str
+    is_enabled: Callable[[Caps], bool]
+    get_routers: Callable[[], list[Router]]
+    get_commands: Callable[[], list[BotCommand]] = field(default=lambda: [])
+    get_admin_buttons: Callable[[], list[str]] = field(default=lambda: [])
