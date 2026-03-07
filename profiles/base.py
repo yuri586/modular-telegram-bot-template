@@ -16,3 +16,4 @@ class DemoProfile:
     slug: str
     seed: SeedFn
     ui: ProfileUI
+    labels: dict[str, str]

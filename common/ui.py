@@ -7,7 +7,7 @@ from profiles.ui_contract import UITexts  # если нужно
 
 def ui_labels() -> dict[str, str]:
     profile = get_profile(settings.DEMO_PROFILE)
-    labels = dict(profile.ui.buttons.labels)
+    labels = dict(profile.labels)
 
     required = {
         "sections","about","help","contacts",
