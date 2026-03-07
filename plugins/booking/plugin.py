@@ -1,15 +1,17 @@
 from __future__ import annotations
 
 from aiogram import Router
+from aiogram.types import BotCommand
 
 from common.capabilities import Caps
+from plugins.contracts import PluginSpec
 
 
-def is_enabled(caps: Caps) -> bool:
+def _enabled(caps: Caps) -> bool:
     return caps.booking
 
 
-def get_routers() -> list[Router]:
+def _routers() -> list[Router]:
     from plugins.booking.handlers_admin_booking import bookings_admin_router
     from plugins.booking.handlers_admin_services import services_admin_router
     from plugins.booking.handlers_admin_timeslots import timeslots_admin_router
@@ -21,3 +23,19 @@ def get_routers() -> list[Router]:
         timeslots_admin_router,
         bookings_admin_router,
     ]
+
+
+def _commands() -> list[BotCommand]:
+    return [
+        BotCommand(command="booking", description="Записаться"),
+        BotCommand(command="mybookings", description="Мои записи"),
+        BotCommand(command="bookings", description="Записи (админ)"),
+    ]
+
+
+plugin = PluginSpec(
+    name="booking",
+    is_enabled=_enabled,
+    get_routers=_routers,
+    get_commands=_commands,
+)
