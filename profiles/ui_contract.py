@@ -2,26 +2,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
-from typing import Protocol
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
-class UITexts:
-    # любые строки интерфейса профиля (заголовки, подсказки, тексты)
-    titles: Mapping[str, str]
-    messages: Mapping[str, str]
-
-
-@dataclass(frozen=True)
-class UIButtons:
-    # подписи кнопок (чтобы не жили в core)
+class ProfileUI:
     labels: Mapping[str, str]
-
-
-class ProfileUI(Protocol):
-    @property
-    def texts(self) -> UITexts: ...
-
-    @property
-    def buttons(self) -> UIButtons: ...
+    messages: Mapping[str, str]
+    titles: Mapping[str, str] = field(default_factory=dict)
