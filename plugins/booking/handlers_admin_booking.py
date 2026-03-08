@@ -16,6 +16,7 @@ from filters.chat_types import ChatTypeFilter, IsAdmin
 from keyboards.admin_reply import ADMIN_KB
 from keyboards.callbacks import BookingAdminCB
 from keyboards.inline import kb_admin_booking_card, kb_admin_bookings
+from plugins.booking.statuses import booking_status_text
 
 logger = logging.getLogger(__name__)
 
@@ -24,14 +25,7 @@ bookings_admin_router.message.filter(ChatTypeFilter(["private"]), IsAdmin())
 bookings_admin_router.callback_query.filter(IsAdmin())
 
 
-def _status_human(status: str) -> str:
-    return {
-        "new": "новая",
-        "confirmed": "подтверждена",
-        "done": "завершена",
-        "cancelled_by_user": "отменена клиентом",
-        "cancelled_by_admin": "отменена администратором",
-    }.get(status, status)
+
 
 
 def _booking_text(booking) -> str:
@@ -48,7 +42,7 @@ def _booking_text(booking) -> str:
 
     return (
         f"<b>Запись #{booking.id}</b>\n\n"
-        f"Статус: {_status_human(booking.status)}\n"
+        f"Статус: {booking_status_text(booking.status)}\n"
         f"Услуга: {service_title}\n"
         f"Дата: {day}\n"
         f"Время: {tm}\n\n"
@@ -127,7 +121,7 @@ async def _notify_user_about_status_change(bot: Bot, booking) -> None:
         f"Услуга: {service_title}\n"
         f"Дата: {day}\n"
         f"Время: {tm}\n"
-        f"Статус: {_status_human(booking.status)}"
+        f"Статус: {booking_status_text(booking.status)}"
     )
     try:
         await bot.send_message(chat_id=booking.tg_id, text=text)

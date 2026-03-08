@@ -37,6 +37,7 @@ from keyboards.inline import (
     kb_booking_success,
     kb_booking_times,
 )
+from plugins.booking.statuses import booking_status_text
 
 logger = logging.getLogger(__name__)
 
@@ -82,14 +83,7 @@ def _phone_request_kb() -> ReplyKeyboardMarkup:
         input_field_placeholder="Отправьте номер телефона",
     )
 
-def _booking_status_text(status: str) -> str:
-    return {
-        "new": "новая",
-        "confirmed": "подтверждена",
-        "done": "завершена",
-        "cancelled_by_user": "отменена",
-        "cancelled_by_admin": "отменена администратором",
-    }.get(status, status)
+
 
 
 async def _finalize_booking(
@@ -127,7 +121,7 @@ async def _finalize_booking(
 
     customer_name_text = customer_name or "—"
     customer_phone_text = customer_phone or "—"
-    status_text = _booking_status_text(booking.status)
+    status_text = booking_status_text(booking.status)
     return (
         True,
         (
@@ -167,7 +161,7 @@ def _booking_card_text(booking) -> str:
         date_text = "—"
         time_text = "—"
 
-    status_text = _booking_status_text(booking.status)
+    status_text = booking_status_text(booking.status)
 
     return (
         f"🧾 Запись #{booking.id}\n\n"
