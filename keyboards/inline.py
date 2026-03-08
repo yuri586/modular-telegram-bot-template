@@ -18,6 +18,7 @@ from keyboards.callbacks import (
     ServiceAdminCB,
     SlotAdminCB,
 )
+from plugins.booking.statuses import booking_status_icon
 from plugins.registry import load_enabled_plugin_menu_buttons
 from utils.paginator import Page
 
@@ -621,14 +622,7 @@ def _booking_mode_title(mode: int) -> str:
     }.get(mode, "🆕 Новые")
 
 
-def _booking_status_short(status: str) -> str:
-    return {
-        "new": "🆕",
-        "confirmed": "✅",
-        "done": "🏁",
-        "cancelled_by_user": "🚫",
-        "cancelled_by_admin": "🚫",
-    }.get(status, "❔")
+
 
 
 def _booking_day_mode_title(day_mode: int) -> str:
@@ -646,7 +640,7 @@ def _booking_admin_title(booking: Booking) -> str:
     else:
         dt_text = "без слота"
 
-    title = f"{_booking_status_short(booking.status)} {dt_text} • {service_title}"
+    title = f"{booking_status_icon(booking.status)} {dt_text} • {service_title}"
     return title if len(title) <= 64 else title[:63] + "…"
 
 

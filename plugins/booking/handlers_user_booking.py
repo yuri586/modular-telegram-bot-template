@@ -37,6 +37,7 @@ from keyboards.inline import (
     kb_booking_success,
     kb_booking_times,
 )
+from plugins.booking.statuses import booking_status_text
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +84,8 @@ def _phone_request_kb() -> ReplyKeyboardMarkup:
     )
 
 
+
+
 async def _finalize_booking(
     session: AsyncSession,
     *,
@@ -118,6 +121,7 @@ async def _finalize_booking(
 
     customer_name_text = customer_name or "—"
     customer_phone_text = customer_phone or "—"
+    status_text = booking_status_text(booking.status)
     return (
         True,
         (
@@ -127,7 +131,7 @@ async def _finalize_booking(
             f"Время: {slot.start_time.strftime('%H:%M')}\n"
             f"Имя: {customer_name_text}\n"
             f"Телефон: {customer_phone_text}\n\n"
-            f"Статус: {booking.status}"
+            f"Статус: {status_text}"
         ),
     )
 
@@ -157,12 +161,14 @@ def _booking_card_text(booking) -> str:
         date_text = "—"
         time_text = "—"
 
+    status_text = booking_status_text(booking.status)
+
     return (
         f"🧾 Запись #{booking.id}\n\n"
         f"Услуга: {service_title}\n"
         f"Дата: {date_text}\n"
         f"Время: {time_text}\n"
-        f"Статус: {booking.status}"
+        f"Статус: {status_text}"
     )
 
 
