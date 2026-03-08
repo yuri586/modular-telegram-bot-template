@@ -34,6 +34,7 @@ from keyboards.inline import (
     kb_booking_my_card,
     kb_booking_my_list,
     kb_booking_services,
+    kb_booking_success,
     kb_booking_times,
 )
 
@@ -472,10 +473,14 @@ async def booking_callbacks(
             return
 
         await state.clear()
+
+        labels = ui_labels()
+        success_kb = kb_booking_success(labels)
+
         await _edit_or_send(
             msg,
             text=text,
-            kb=None,
+            kb=success_kb,
         )
         await call.answer()
         return
