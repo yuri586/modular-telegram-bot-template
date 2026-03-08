@@ -1,132 +1,199 @@
-# Aiogram 3 Bot Template (core + plugins) — v1
 
-Универсальный шаблон Telegram-бота на **aiogram 3** с архитектурой **core + plugins** и демо-профилями (**profiles/**).
-Схема БД — **только Alembic** (runtime не создаёт таблицы).
 
----
 
-## Быстрый старт (локально)
+# Aiogram 3 Bot Template
 
-### 1) Установка
+Шаблон Telegram-бота на `aiogram 3` с архитектурой `core + plugins`, демо-профилями из `profiles/` и миграциями через Alembic.
+
+Основной принцип проекта: схема БД управляется миграциями. Во время запуска приложение не создаёт таблицы автоматически для основной схемы.
+
+## Что есть в проекте
+
+- `aiogram 3`
+- архитектура `core + plugins`
+- демо-профили `photographer`, `psychologist`, `tutor`
+- Alembic для миграций
+- SQLite по умолчанию для локальной разработки
+
+## Требования
+
+- Python `3.11`
+- `pip`
+- SQLite для локальной разработки
+
+## Быстрый старт
+
+### 1. Создай виртуальное окружение
+
 ```bash
 python -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
+```
 
-2) .env (минимум)
+### 2. Создай `.env`
+
+```bash
+cp .env.example .env
+```
+
+Минимальный набор переменных:
+
+```env
 TOKEN=123456:ABCDEF...
-
 ENV=dev
 DB_URL=sqlite+aiosqlite:///./db.sqlite3
-
-# демо-профиль (контент)
 DEMO_PROFILE=photographer
 SEED_DEMO=1
-
-# отладка
-DEBUG=1
-DEBUG_SQL=0
-LOG_LEVEL=INFO
-
-# плагины
 ENABLE_BOOKING=1
-ENABLE_PLUGIN_SHOP=0
-ENABLE_PLUGIN_GROUPS=0
+ADMIN_IDS=123456789
+LOG_LEVEL=INFO
+```
 
+Полный список смотри в `.env.example`.
 
-3) Применить миграции (ОБЯЗАТЕЛЬНО)
+### 3. Примени миграции
+
+```bash
 alembic upgrade head
-4) Запуск
+```
+
+### 4. Проверь сборку проекта
+
+```bash
+python app.py --smoke
+```
+
+Ожидаемый результат:
+
+```text
+SMOKE OK
+```
+
+### 5. Запусти бота
+
+```bash
 python app.py
-Демо-профили (переключение ниши без изменения логики)
+```
 
-Профиль меняется переменной окружения DEMO_PROFILE.
-Seed выполняется только при SEED_DEMO=1.
+## Переменные окружения
 
-Доступные профили v1:
+| Переменная | Описание | Значение По умолчанию / пример |
+| --- | --- | --- |
+| `TOKEN` | Токен Telegram-бота. Обязательная переменная. | нет |
+| `ENV` | Режим окружения: `dev` или `prod`. | `dev` |
+| `DB_URL` | SQLAlchemy URL базы данных. | `sqlite+aiosqlite:///./db.sqlite3` |
+| `DEMO_PROFILE` | Активный демо-профиль. | `photographer` |
+| `SEED_DEMO` | Заполнять БД демо-данными при старте. | `0` |
+| `ENABLE_BOOKING` | Включить плагин записи. | `1` в `.env.example` |
+| `ENABLE_SHOP` | Включить плагин магазина. | `0` |
+| `ENABLE_GROUPS` | Включить плагин групп. | `0` |
+| `ADMIN_IDS` | Список ID админов через запятую. | пусто |
+| `DEBUG_SQL` | Включить SQL-лог SQLAlchemy. | `0` |
+| `LOG_LEVEL` | Уровень логирования. | `INFO` |
 
-photographer — демо “фотограф”
+Для обратной совместимости также поддерживаются `ENABLE_PLUGIN_SHOP` и `ENABLE_PLUGIN_GROUPS`.
 
-psychologist — демо “психолог Ирина”
+## Демо-профили
 
-tutor — демо “репетитор английского”
+Профиль выбирается через `DEMO_PROFILE`.
 
-Готовые команды демо (быстро показать клиенту)
+Доступные значения:
 
-Важно: python app.py не завершается (polling). Команды ниже запускают бота и он будет работать, пока ты не остановишь Ctrl+C.
+- `photographer`
+- `psychologist`
+- `tutor`
 
-Фотограф
-rm -f db.sqlite3 && alembic upgrade head && SEED_DEMO=1 DEMO_PROFILE=photographer DEBUG_SQL=0 python app.py
-Психолог (Ирина)
-rm -f db.sqlite3 && alembic upgrade head && SEED_DEMO=1 DEMO_PROFILE=psychologist DEBUG_SQL=0 python app.py
-Репетитор английского
-rm -f db.sqlite3 && alembic upgrade head && SEED_DEMO=1 DEMO_PROFILE=tutor DEBUG_SQL=0 python app.py
-Reset SQLite (с нуля)
+Если `SEED_DEMO=1`, при старте приложения выполняется заполнение БД данными выбранного профиля.
 
-Runtime не удаляет БД сам. Если нужно начать с чистой базы:
+### Быстрый запуск демо-профиля
 
+#### Photographer
+
+```bash
 rm -f db.sqlite3
 alembic upgrade head
-SEED_DEMO=1 DEMO_PROFILE=<profile> python app.py
-Миграции (правило №1)
+SEED_DEMO=1 DEMO_PROFILE=photographer DEBUG_SQL=0 python app.py
+```
 
-Не используем Base.metadata.create_all() в runtime.
+#### Psychologist
 
-Всегда:
-
+```bash
+rm -f db.sqlite3
 alembic upgrade head
+SEED_DEMO=1 DEMO_PROFILE=psychologist DEBUG_SQL=0 python app.py
+```
 
-Если изменил модели — создаёшь миграцию:
+#### Tutor
 
+```bash
+rm -f db.sqlite3
+alembic upgrade head
+SEED_DEMO=1 DEMO_PROFILE=tutor DEBUG_SQL=0 python app.py
+```
+
+## Миграции
+
+Основной источник правды по схеме БД: Alembic.
+
+Применить все миграции:
+
+```bash
+alembic upgrade head
+```
+
+Если изменились модели:
+
+```bash
 alembic revision --autogenerate -m "describe change"
 alembic upgrade head
-Плагины
+```
+
+Если видишь ошибку `no such table`, сначала проверь, что миграции были применены.
+
+## Плагины
 
 Флаги включения:
 
-ENABLE_BOOKING=1
-ENABLE_PLUGIN_SHOP=0
-ENABLE_PLUGIN_GROUPS=0
+- `ENABLE_BOOKING=1`
+- `ENABLE_SHOP=0`
+- `ENABLE_GROUPS=0`
 
-Важно: если ENABLE_BOOKING=0, кнопки “Записаться/Мои записи” на главной не показываются.
+Если `ENABLE_BOOKING=0`, кнопки записи на главной не отображаются.
 
-Структура профилей (demo)
+## Полезные команды
 
-profiles/<name>/content.py — данные демо (баннеры/разделы/услуги/слоты)
+Показать таблицы SQLite:
 
-profiles/<name>/seed.py — сид профиля (вызывает общий seed-движок)
-
-profiles/registry.py — выбор профиля по DEMO_PROFILE
-
-Шпаргалка
-
-Показать таблицы:
-
-sqlite3 db.sqlite3 ".tables"
-
-Если видишь no such table: ... — значит не применил миграции:
-
-alembic upgrade head
-
-Отключить простыню SQL:
-
-DEBUG_SQL=0
-
-Логи:
-
-LOG_LEVEL=INFO
-CI
-
-GitHub Actions:
-
-ruff check tests
-
-alembic upgrade head
-
-pytest -q
-
-
-### После вставки — зафиксируй коммит
 ```bash
-git add README.md
-git commit -m "docs(readme): add demo commands and profiles"
+sqlite3 db.sqlite3 ".tables"
+```
+
+Запустить smoke-проверку:
+
+```bash
+python app.py --smoke
+```
+
+Отключить SQL-лог:
+
+```env
+DEBUG_SQL=0
+```
+
+Установить уровень логов:
+
+```env
+LOG_LEVEL=INFO
+```
+
+## Проверки
+
+Команды, которые используются в проекте и CI:
+
+```bash
+ruff check .
+alembic upgrade head
+python -m compileall -q .
+pytest -q
+```
