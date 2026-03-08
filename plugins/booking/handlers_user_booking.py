@@ -34,8 +34,8 @@ from keyboards.inline import (
     kb_booking_my_card,
     kb_booking_my_list,
     kb_booking_services,
-    kb_booking_times,
     kb_booking_success,
+    kb_booking_times,
 )
 
 logger = logging.getLogger(__name__)
