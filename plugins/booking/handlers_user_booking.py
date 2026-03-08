@@ -33,6 +33,7 @@ from keyboards.inline import (
     kb_booking_days,
     kb_booking_my_card,
     kb_booking_my_list,
+    kb_booking_resume,
     kb_booking_services,
     kb_booking_success,
     kb_booking_times,
@@ -530,7 +531,18 @@ async def booking_contact_phone(
 @booking_user_router.message(BookingContactFSM.waiting_phone, F.text.casefold() == "отмена")
 async def booking_contact_cancel(message: types.Message, state: FSMContext) -> None:
     await state.clear()
-    await message.answer("Ок, запись отменена. Чтобы начать заново, нажми /booking.", reply_markup=ReplyKeyboardRemove())
+
+    labels = ui_labels()
+    resume_kb = kb_booking_resume(labels)
+
+    await message.answer(
+        "Ок, запись не завершена.",
+        reply_markup=ReplyKeyboardRemove(),
+    )
+    await message.answer(
+        "Что дальше?",
+        reply_markup=resume_kb,
+    )
 
 
 @booking_user_router.message(BookingContactFSM.waiting_phone, F.text)
@@ -569,7 +581,10 @@ async def _finish_booking_with_phone(
 ) -> None:
     from_user = message.from_user
     if not from_user:
-        await message.answer("Не удалось определить пользователя.", reply_markup=ReplyKeyboardRemove())
+        await message.answer(
+            "Не удалось определить пользователя.",
+            reply_markup=ReplyKeyboardRemove(),
+        )
         return
 
     data = await state.get_data()
@@ -578,11 +593,19 @@ async def _finish_booking_with_phone(
     slot_id = int(data.get("slot_id") or 0)
     name = str(data.get("customer_name") or "") or _customer_name(from_user)
 
+    labels = ui_labels()
+    success_kb = kb_booking_success(labels)
+    resume_kb = kb_booking_resume(labels)
+
     if not service_id or not day_iso or not slot_id:
         await state.clear()
         await message.answer(
-            "Сессия записи устарела. Начни заново: /booking",
+            "Сессия записи устарела.",
             reply_markup=ReplyKeyboardRemove(),
+        )
+        await message.answer(
+            "Что дальше?",
+            reply_markup=resume_kb,
         )
         return
 
@@ -600,7 +623,21 @@ async def _finish_booking_with_phone(
     await state.clear()
 
     if not ok:
-        await message.answer(text, reply_markup=ReplyKeyboardRemove())
+        await message.answer(
+            text,
+            reply_markup=ReplyKeyboardRemove(),
+        )
+        await message.answer(
+            "Попробуй выбрать другое время или вернуться на главную.",
+            reply_markup=resume_kb,
+        )
         return
 
-    await message.answer(text, reply_markup=ReplyKeyboardRemove())
+    await message.answer(
+        text,
+        reply_markup=ReplyKeyboardRemove(),
+    )
+    await message.answer(
+        "Что дальше?",
+        reply_markup=success_kb,
+    )
