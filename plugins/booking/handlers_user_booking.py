@@ -82,6 +82,15 @@ def _phone_request_kb() -> ReplyKeyboardMarkup:
         input_field_placeholder="Отправьте номер телефона",
     )
 
+def _booking_status_text(status: str) -> str:
+    return {
+        "new": "новая",
+        "confirmed": "подтверждена",
+        "done": "завершена",
+        "cancelled_by_user": "отменена",
+        "cancelled_by_admin": "отменена администратором",
+    }.get(status, status)
+
 
 async def _finalize_booking(
     session: AsyncSession,
@@ -118,6 +127,7 @@ async def _finalize_booking(
 
     customer_name_text = customer_name or "—"
     customer_phone_text = customer_phone or "—"
+    status_text = _booking_status_text(booking.status)
     return (
         True,
         (
@@ -127,7 +137,7 @@ async def _finalize_booking(
             f"Время: {slot.start_time.strftime('%H:%M')}\n"
             f"Имя: {customer_name_text}\n"
             f"Телефон: {customer_phone_text}\n\n"
-            f"Статус: {booking.status}"
+            f"Статус: {status_text}"
         ),
     )
 
@@ -157,12 +167,14 @@ def _booking_card_text(booking) -> str:
         date_text = "—"
         time_text = "—"
 
+    status_text = _booking_status_text(booking.status)
+
     return (
         f"🧾 Запись #{booking.id}\n\n"
         f"Услуга: {service_title}\n"
         f"Дата: {date_text}\n"
         f"Время: {time_text}\n"
-        f"Статус: {booking.status}"
+        f"Статус: {status_text}"
     )
 
 
