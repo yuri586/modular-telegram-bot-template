@@ -39,3 +39,6 @@ async def ensure_schema_compat() -> None:
             await conn.execute(text("ALTER TABLE bookings ADD COLUMN slot_id INTEGER"))
 
         await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_bookings_slot_id ON bookings(slot_id)"))
+
+async def close_engine() -> None:
+    await engine.dispose()

@@ -19,4 +19,3 @@ def private_commands(c: Caps | None = None) -> list[BotCommand]:
     return cmds
 
 
-private = private_commands()

@@ -1,6 +1,6 @@
-# app.py
-# Точка входа в приложение
+from __future__ import annotations
 
+import argparse
 import asyncio
 
 from aiogram import Dispatcher, types
@@ -9,11 +9,10 @@ from aiogram.enums import ParseMode
 
 from common.bot_cmds_list import private_commands
 from common.capabilities import caps
-from common.capabilities import caps as get_caps
 from common.debug_bot import DebugBot
 from common.logging import setup_logging
 from config import settings
-from database.engine import session_maker
+from database.engine import close_engine, session_maker
 from handlers.admin_cms import admin_cms_router
 from handlers.errors import router as errors_router
 from handlers.menu_routes import register_menu_routes
@@ -23,69 +22,86 @@ from middlewares.debug import DebugUpdateMiddleware
 from plugins.registry import load_enabled_plugin_routers
 from profiles.registry import get_profile
 
-# ----------------------------
-# BOT + DISPATCHER (core)
-# ----------------------------
-bot = DebugBot(
-    token=settings.TOKEN,
-    default=DefaultBotProperties(parse_mode=ParseMode.HTML),
-)
 
-dp = Dispatcher()
-register_menu_routes()  # <-- ВАЖНО: до start_polling, один раз за процесс
-dp.include_router(errors_router)
+def create_bot() -> DebugBot:
+    return DebugBot(
+        token=settings.TOKEN,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+    )
 
 
-c = get_caps()  
-# ----------------------------
-# MIDDLEWARES
-# ----------------------------
-if c.debug_mw:
-    dp.update.middleware(DebugUpdateMiddleware())
+def create_dispatcher(c) -> Dispatcher:
+    dp = Dispatcher()
 
-dp.update.middleware(DataBaseSession(session_pool=session_maker))
+    register_menu_routes()
+    dp.include_router(errors_router)
 
-# ----------------------------
-# CORE ROUTERS (always on)
-# ----------------------------
-dp.include_router(user_private_router)
-dp.include_router(admin_cms_router)
+    if c.debug_mw:
+        dp.update.middleware(DebugUpdateMiddleware())
+
+    dp.update.middleware(DataBaseSession(session_pool=session_maker))
+
+    dp.include_router(user_private_router)
+    dp.include_router(admin_cms_router)
+
+    for router in load_enabled_plugin_routers(c):
+        dp.include_router(router)
+
+    return dp
 
 
-# ----------------------------
-# OPTIONAL PLUGINS
-# ----------------------------
-for router in load_enabled_plugin_routers(c):
-    dp.include_router(router)
-
-# ----------------------------
-# STARTUP
-# ----------------------------
-async def on_startup(bot: DebugBot) -> None:
-    # Safety: запрет вайпа в prod
+async def run_startup() -> None:
     if settings.ENV == "prod" and settings.RESET_DB:
         raise RuntimeError("RESET_DB disabled in prod. Use manual ops + backup/restore.")
 
-    # ВАЖНО: схема БД создаётся/обновляется СНАРУЖИ:
-    # alembic upgrade head
-
     profile = get_profile(settings.DEMO_PROFILE)
 
-    # Seed только по явному флагу
     if settings.SEED_DEMO:
         async with session_maker() as session:
             await profile.seed(session)
 
 
+async def run_shutdown(bot: DebugBot) -> None:
+    await bot.session.close()
+    await close_engine()
 
-async def main() -> None:
+
+async def run_smoke() -> None:
+    c = caps()
+
+    # проверка профиля
+    get_profile(settings.DEMO_PROFILE)
+
+    # проверка сборки диспетчера и плагинов
+    create_dispatcher(c)
+
+    print("SMOKE OK")
+
+
+async def main(smoke: bool = False) -> None:
     setup_logging(settings.LOG_LEVEL)
-    dp.startup.register(on_startup)
+
+    if smoke:
+        await run_smoke()
+        return
+
+    c = caps()
+    bot = create_bot()
+    dp = create_dispatcher(c)
+
+    async def _startup() -> None:
+        await run_startup()
+
+    async def _shutdown() -> None:
+        await run_shutdown(bot)
+
+    dp.startup.register(_startup)
+    dp.shutdown.register(_shutdown)
 
     await bot.delete_webhook(drop_pending_updates=True)
 
     await bot.set_my_commands(
-        commands=private_commands(caps()),
+        commands=private_commands(c),
         scope=types.BotCommandScopeAllPrivateChats(),
     )
 
@@ -93,4 +109,8 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--smoke", action="store_true")
+    args = parser.parse_args()
+
+    asyncio.run(main(smoke=args.smoke))
