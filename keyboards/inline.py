@@ -447,6 +447,21 @@ def kb_booking_confirm(service_id: int, day_iso: str, slot_id: int, labels: Mapp
     return cast(types.InlineKeyboardMarkup, kb.adjust(1).as_markup())
 
 
+def kb_booking_success(labels: Mapping[str, str]) -> types.InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(
+            text=labels["to_my_bookings"],
+            callback_data=BookingCB(action="my").pack(),
+        ),
+        InlineKeyboardButton(
+            text=labels["home_main"],
+            callback_data=MenuCB(level=0, page="main").pack(),
+        ),
+    )
+    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+
+
 def _booking_title(booking: Booking) -> str:
     service_title = booking.service.title if booking.service else f"Услуга #{booking.service_id}"
     if booking.slot:
