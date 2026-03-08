@@ -84,7 +84,7 @@ python app.py
 | `ENV` | Режим окружения: `dev` или `prod`. | `dev` |
 | `DB_URL` | SQLAlchemy URL базы данных. | `sqlite+aiosqlite:///./db.sqlite3` |
 | `DEMO_PROFILE` | Активный демо-профиль. | `photographer` |
-| `SEED_DEMO` | Заполнять БД демо-данными при старте. | `0` |
+| `SEED_DEMO` | Заполнять БД демо-данными при старте. | `0` или `1` |
 | `ENABLE_BOOKING` | Включить плагин записи. | `1` в `.env.example` |
 | `ENABLE_SHOP` | Включить плагин магазина. | `0` |
 | `ENABLE_GROUPS` | Включить плагин групп. | `0` |
