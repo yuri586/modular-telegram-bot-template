@@ -181,13 +181,13 @@ async def bookings_callbacks(
         return
 
     if action == "open":
-        if not callback_data.booking_id:
+        if not callback_data.booking:
             await call.answer("Нет booking_id", show_alert=True)
             return
         ok = await _show_booking_card(
             msg,
             session=session,
-            booking_id=callback_data.booking_id,
+            booking_id=callback_data.booking,
             p=page_num,
             mode=mode,
             day_mode=day_mode,
@@ -199,7 +199,7 @@ async def bookings_callbacks(
         return
 
     if action in {"confirm", "cancel", "done"}:
-        if not callback_data.booking_id:
+        if not callback_data.booking:
             await call.answer("Нет booking_id", show_alert=True)
             return
 
@@ -211,7 +211,7 @@ async def bookings_callbacks(
 
         ok, reason, booking = await orm_admin_set_booking_status(
             session,
-            booking_id=callback_data.booking_id,
+            booking_id=callback_data.booking,
             target_status=target_status,
         )
         if not ok:
@@ -224,7 +224,7 @@ async def bookings_callbacks(
             await call.answer(reason_text, show_alert=True)
             return
 
-        updated = booking if reason in {"updated", "noop"} else await orm_get_booking(session, callback_data.booking_id)
+        updated = booking if reason in {"updated", "noop"} else await orm_get_booking(session, callback_data.booking)
         if not updated:
             await call.answer("Запись не найдена", show_alert=True)
             return

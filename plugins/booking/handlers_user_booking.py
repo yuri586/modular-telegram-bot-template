@@ -286,10 +286,10 @@ async def booking_callbacks(
         return
 
     # 1.2) карточка одной записи
-    if action == "my_open" and callback_data.booking_id:
+    if action == "my_open" and callback_data.booking:
         booking = await orm_get_user_booking(
             session,
-            booking_id=callback_data.booking_id,
+            booking_id=callback_data.booking,
             tg_id=call.from_user.id,
         )
         if not booking:
@@ -301,10 +301,10 @@ async def booking_callbacks(
         return
 
     # 1.3) отмена записи
-    if action == "cancel" and callback_data.booking_id:
+    if action == "cancel" and callback_data.booking:
         booking = await orm_get_user_booking(
             session,
-            booking_id=callback_data.booking_id,
+            booking_id=callback_data.booking,
             tg_id=call.from_user.id,
         )
         if not booking:
@@ -338,8 +338,8 @@ async def booking_callbacks(
         return
 
     # 2) список дат по услуге
-    if action == "days" and callback_data.service_id:
-        s = await orm_get_service(session, callback_data.service_id)
+    if action == "days" and callback_data.service:
+        s = await orm_get_service(session, callback_data.service)
         if not s or not s.is_active:
             await call.answer("Услуга недоступна", show_alert=True)
             return
@@ -365,8 +365,8 @@ async def booking_callbacks(
         return
 
     # 3) список времени по дате
-    if action == "times" and callback_data.service_id and callback_data.day:
-        s = await orm_get_service(session, callback_data.service_id)
+    if action == "times" and callback_data.service and callback_data.day:
+        s = await orm_get_service(session, callback_data.service)
         if not s or not s.is_active:
             await call.answer("Услуга недоступна", show_alert=True)
             return
@@ -397,9 +397,9 @@ async def booking_callbacks(
         return
 
     # 4) confirm: показываем экран подтверждения
-    if action == "confirm" and callback_data.service_id and callback_data.day and callback_data.slot_id:
-        s = await orm_get_service(session, callback_data.service_id)
-        slot = await orm_get_timeslot(session, callback_data.slot_id)
+    if action == "confirm" and callback_data.service and callback_data.day and callback_data.slot:
+        s = await orm_get_service(session, callback_data.service)
+        slot = await orm_get_timeslot(session, callback_data.slot)
         if not s or not slot:
             await call.answer("Данные устарели", show_alert=True)
             return
@@ -432,7 +432,7 @@ async def booking_callbacks(
         return
 
     # 5) commit: финально создаём запись
-    if action == "commit" and callback_data.service_id and callback_data.day and callback_data.slot_id:
+    if action == "commit" and callback_data.service and callback_data.day and callback_data.slot:
         user = await orm_get_or_create_user(
             session,
             tg_id=call.from_user.id,
@@ -445,9 +445,9 @@ async def booking_callbacks(
         if not phone:
             await state.set_state(BookingContactFSM.waiting_phone)
             await state.update_data(
-                service_id=callback_data.service_id,
+                service_id=callback_data.service,
                 day=callback_data.day,
-                slot_id=callback_data.slot_id,
+                slot_id=callback_data.slot,
                 customer_name=name,
             )
             await msg.answer(
@@ -461,9 +461,9 @@ async def booking_callbacks(
         ok, text = await _finalize_booking(
             session,
             tg_id=call.from_user.id,
-            service_id=callback_data.service_id,
+            service_id=callback_data.service,
             day_iso=callback_data.day,
-            slot_id=callback_data.slot_id,
+            slot_id=callback_data.slot,
             customer_name=name,
             customer_phone=phone,
         )
