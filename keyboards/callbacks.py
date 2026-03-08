@@ -14,10 +14,10 @@ class MenuCB(CallbackData, prefix="m"):
 
 class BookingCB(CallbackData, prefix="b"):
     action: str
-    service_id: int | None = None
+    service: int | None = None
     day: str | None = None
-    slot_id: int | None = None
-    booking_id: int | None = None
+    slot: int | None = None
+    booking: int | None = None
 
 
 class AdminCB(CallbackData, prefix="ac"):
@@ -38,13 +38,13 @@ class SlotAdminCB(CallbackData, prefix="ts"):
 
 class ServiceAdminCB(CallbackData, prefix="svc"):
     action: str
-    service_id: int | None = None
+    service: int | None = None
     show: int = 0
 
 
 class BookingAdminCB(CallbackData, prefix="abk"):
     action: str
-    booking_id: int | None = None
+    booking: int | None = None
     p: int = 1
     mode: int = 0
     day_mode: int = 2

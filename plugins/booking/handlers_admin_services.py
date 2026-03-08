@@ -122,7 +122,7 @@ async def services_entry(message: types.Message, session: AsyncSession):
     await _show_services_list(message, session, show=0)
 
 
-@services_admin_router.callback_query(F.data == "admin_home")
+@services_admin_router.callback_query(ServiceAdminCB.filter(F.action == "home"))
 async def back_to_admin(call: types.CallbackQuery):
     await call.answer()
     if call.message:
@@ -150,8 +150,8 @@ async def services_callbacks(
         await call.answer()
         return
 
-    if callback_data.action == "open" and callback_data.service_id:
-        s = await orm_get_service(session, callback_data.service_id)
+    if callback_data.action == "open" and callback_data.service:
+        s = await orm_get_service(session, callback_data.service)
         if not s:
             await call.answer("Не найдено", show_alert=True)
             return
@@ -175,9 +175,9 @@ async def services_callbacks(
         await call.answer()
         return
 
-    if callback_data.action == "toggle" and callback_data.service_id:
-        await orm_toggle_service_active(session, callback_data.service_id)
-        s = await orm_get_service(session, callback_data.service_id)
+    if callback_data.action == "toggle" and callback_data.service:
+        await orm_toggle_service_active(session, callback_data.service)
+        s = await orm_get_service(session, callback_data.service)
         await call.answer("Готово ✅")
         if s:
             slots_count, bookings_count, active_bookings_count = await orm_get_service_dependency_stats(
@@ -198,8 +198,8 @@ async def services_callbacks(
             )
         return
 
-    if callback_data.action == "slots" and callback_data.service_id:
-        s = await orm_get_service(session, callback_data.service_id)
+    if callback_data.action == "slots" and callback_data.service:
+        s = await orm_get_service(session, callback_data.service)
         if not s:
             await call.answer("Услуга не найдена", show_alert=True)
             return
@@ -218,8 +218,8 @@ async def services_callbacks(
         await call.answer()
         return
 
-    if callback_data.action == "del" and callback_data.service_id:
-        s = await orm_get_service(session, callback_data.service_id)
+    if callback_data.action == "del" and callback_data.service:
+        s = await orm_get_service(session, callback_data.service)
         if not s:
             await call.answer("Не найдено", show_alert=True)
             return
@@ -249,7 +249,7 @@ async def services_callbacks(
             )
             return
 
-        await orm_delete_service(session, callback_data.service_id)
+        await orm_delete_service(session, callback_data.service)
         await call.answer("Удалено ✅")
 
         services = await orm_get_services(session, include_inactive=bool(show))
@@ -257,8 +257,8 @@ async def services_callbacks(
         return
     
 
-    if callback_data.action == "purge_ask" and callback_data.service_id:
-        s = await orm_get_service(session, callback_data.service_id)
+    if callback_data.action == "purge_ask" and callback_data.service:
+        s = await orm_get_service(session, callback_data.service)
         if not s:
             await call.answer("Не найдено", show_alert=True)
             return
@@ -284,8 +284,8 @@ async def services_callbacks(
         await call.answer()
         return
 
-    if callback_data.action == "purge_do" and callback_data.service_id:
-        s = await orm_get_service(session, callback_data.service_id)
+    if callback_data.action == "purge_do" and callback_data.service:
+        s = await orm_get_service(session, callback_data.service)
         if not s:
             await call.answer("Услуга уже удалена", show_alert=True)
             return
@@ -316,8 +316,8 @@ async def services_callbacks(
             await call.message.answer("Введите название услуги:", reply_markup=types.ReplyKeyboardRemove())
         return
 
-    if callback_data.action == "edit" and callback_data.service_id:
-        s = await orm_get_service(session, callback_data.service_id)
+    if callback_data.action == "edit" and callback_data.service:
+        s = await orm_get_service(session, callback_data.service)
         if not s:
             await call.answer("Не найдено", show_alert=True)
             return

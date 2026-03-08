@@ -388,7 +388,7 @@ def kb_booking_services(services: list[Service], labels: Mapping[str, str]) -> t
         kb.add(
             InlineKeyboardButton(
                 text=f"🧾 {s.title}",
-                callback_data=BookingCB(action="days", service_id=s.id).pack(),
+                callback_data=BookingCB(action="days", service=s.id).pack(),
             )
         )
     kb.row(
@@ -406,7 +406,7 @@ def kb_booking_days(service_id: int, days: list[date], labels: Mapping[str, str]
         kb.add(
             InlineKeyboardButton(
                 text=d.strftime("%d.%m (%a)"),
-                callback_data=BookingCB(action="times", service_id=service_id, day=d.isoformat()).pack(),
+                callback_data=BookingCB(action="times", service=service_id, day=d.isoformat()).pack(),
             )
         )
     kb.row(
@@ -422,11 +422,11 @@ def kb_booking_times(service_id: int, day_iso: str, slots: list[TimeSlot], label
         kb.add(
             InlineKeyboardButton(
                 text=s.start_time.strftime("%H:%M"),
-                callback_data=BookingCB(action="confirm", service_id=service_id, day=day_iso, slot_id=s.id).pack(),
+                callback_data=BookingCB(action="confirm", service=service_id, day=day_iso, slot=s.id).pack(),
             )
         )
     kb.row(
-        InlineKeyboardButton(text=labels["to_days"], callback_data=BookingCB(action="days", service_id=service_id).pack()),
+        InlineKeyboardButton(text=labels["to_days"], callback_data=BookingCB(action="days", service=service_id).pack()),
         InlineKeyboardButton(text=labels["home_main"], callback_data=MenuCB(level=0, page="main").pack()),
     )
     return cast(types.InlineKeyboardMarkup, kb.adjust(3).as_markup())
@@ -437,11 +437,11 @@ def kb_booking_confirm(service_id: int, day_iso: str, slot_id: int, labels: Mapp
     kb.row(
         InlineKeyboardButton(
             text="✅ Подтвердить запись",
-            callback_data=BookingCB(action="commit", service_id=service_id, day=day_iso, slot_id=slot_id).pack(),
+            callback_data=BookingCB(action="commit", service=service_id, day=day_iso, slot=slot_id).pack(),
         )
     )
     kb.row(
-        InlineKeyboardButton(text=labels["back"], callback_data=BookingCB(action="times", service_id=service_id, day=day_iso).pack()),
+        InlineKeyboardButton(text=labels["back"], callback_data=BookingCB(action="times", service=service_id, day=day_iso).pack()),
         InlineKeyboardButton(text=labels["home_main"], callback_data=MenuCB(level=0, page="main").pack()),
     )
     return cast(types.InlineKeyboardMarkup, kb.adjust(1).as_markup())
@@ -464,7 +464,7 @@ def kb_booking_my_list(bookings: list[Booking], labels: Mapping[str, str]) -> ty
         kb.add(
             InlineKeyboardButton(
                 text=_booking_title(booking),
-                callback_data=BookingCB(action="my_open", booking_id=booking.id).pack(),
+                callback_data=BookingCB(action="my_open", booking=booking.id).pack(),
             )
         )
     kb.row(
@@ -479,7 +479,7 @@ def kb_booking_my_card(booking_id: int, labels: Mapping[str, str]) -> types.Inli
     kb.row(
         InlineKeyboardButton(
             text="❌ Отменить запись",
-            callback_data=BookingCB(action="cancel", booking_id=booking_id).pack(),
+            callback_data=BookingCB(action="cancel", booking=booking_id).pack(),
         )
     )
     kb.row(
@@ -507,7 +507,7 @@ def kb_services_admin_list(services: list[Service], *, show: int) -> types.Inlin
         kb.add(
             InlineKeyboardButton(
                 text=f"{prefix} {s.title}",
-                callback_data=ServiceAdminCB(action="open", service_id=s.id, show=show).pack(),
+                callback_data=ServiceAdminCB(action="open", service=s.id, show=show).pack(),
             )
         )
 
@@ -521,7 +521,7 @@ def kb_services_admin_list(services: list[Service], *, show: int) -> types.Inlin
     kb.row(
         InlineKeyboardButton(
             text="🏠 В админ-меню",
-            callback_data="admin_home",  # см. ниже как обработаем
+            callback_data=ServiceAdminCB(action="home").pack()
         )
     )
 
@@ -534,30 +534,30 @@ def kb_service_admin_card(service_id: int, *, is_active: bool, show: int) -> typ
     kb.row(
         InlineKeyboardButton(
             text="🕒 Слоты услуги",
-            callback_data=ServiceAdminCB(action="slots", service_id=service_id, show=show).pack(),
+            callback_data=ServiceAdminCB(action="slots", service=service_id, show=show).pack(),
         )
     )
 
     kb.row(
         InlineKeyboardButton(
             text=("🙈 Скрыть" if is_active else "👁️ Показать"),
-            callback_data=ServiceAdminCB(action="toggle", service_id=service_id, show=show).pack(),
+            callback_data=ServiceAdminCB(action="toggle", service=service_id, show=show).pack(),
         )
     )
     kb.row(
         InlineKeyboardButton(
             text="✏️ Редактировать",
-            callback_data=ServiceAdminCB(action="edit", service_id=service_id, show=show).pack(),
+            callback_data=ServiceAdminCB(action="edit", service=service_id, show=show).pack(),
         ),
         InlineKeyboardButton(
             text="🗑️ Удалить",
-            callback_data=ServiceAdminCB(action="del", service_id=service_id, show=show).pack(),
+            callback_data=ServiceAdminCB(action="del", service=service_id, show=show).pack(),
         ),
     )
     kb.row(
         InlineKeyboardButton(
             text="🧹 Удалить с очисткой",
-            callback_data=ServiceAdminCB(action="purge_ask", service_id=service_id, show=show).pack(),
+            callback_data=ServiceAdminCB(action="purge_ask", service=service_id, show=show).pack(),
         )
     )
     kb.row(
@@ -575,13 +575,13 @@ def kb_service_admin_purge_confirm(service_id: int, *, show: int) -> types.Inlin
     kb.row(
         InlineKeyboardButton(
             text="⚠️ Да, удалить с очисткой",
-            callback_data=ServiceAdminCB(action="purge_do", service_id=service_id, show=show).pack(),
+            callback_data=ServiceAdminCB(action="purge_do", service=service_id, show=show).pack(),
         )
     )
     kb.row(
         InlineKeyboardButton(
             text="⬅️ Назад к услуге",
-            callback_data=ServiceAdminCB(action="open", service_id=service_id, show=show).pack(),
+            callback_data=ServiceAdminCB(action="open", service=service_id, show=show).pack(),
         )
     )
     kb.row(
@@ -655,7 +655,7 @@ def kb_admin_bookings(page: Page[Booking], *, mode: int, day_mode: int) -> types
         kb.add(
             InlineKeyboardButton(
                 text=_booking_admin_title(booking),
-                callback_data=BookingAdminCB(action="open", booking_id=booking.id, p=page.page, mode=mode, day_mode=day_mode).pack(),
+                callback_data=BookingAdminCB(action="open", booking=booking.id, p=page.page, mode=mode, day_mode=day_mode).pack(),
             )
         )
     kb.adjust(1)
@@ -690,7 +690,7 @@ def kb_admin_booking_card(booking_id: int, *, status: str, p: int, mode: int, da
         kb.row(
             InlineKeyboardButton(
                 text="✅ Подтвердить",
-                callback_data=BookingAdminCB(action="confirm", booking_id=booking_id, p=p, mode=mode, day_mode=day_mode).pack(),
+                callback_data=BookingAdminCB(action="confirm", booking=booking_id, p=p, mode=mode, day_mode=day_mode).pack(),
             )
         )
 
@@ -698,11 +698,11 @@ def kb_admin_booking_card(booking_id: int, *, status: str, p: int, mode: int, da
         kb.row(
             InlineKeyboardButton(
                 text="🏁 Завершить",
-                callback_data=BookingAdminCB(action="done", booking_id=booking_id, p=p, mode=mode, day_mode=day_mode).pack(),
+                callback_data=BookingAdminCB(action="done", booking=booking_id, p=p, mode=mode, day_mode=day_mode).pack(),
             ),
             InlineKeyboardButton(
                 text="❌ Отменить",
-                callback_data=BookingAdminCB(action="cancel", booking_id=booking_id, p=p, mode=mode, day_mode=day_mode).pack(),
+                callback_data=BookingAdminCB(action="cancel", booking=booking_id, p=p, mode=mode, day_mode=day_mode).pack(),
             ),
         )
 
