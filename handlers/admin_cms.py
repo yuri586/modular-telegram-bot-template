@@ -16,6 +16,7 @@ from database.orm_query import (
     orm_get_banner,
     orm_get_item,
     orm_get_items_page,
+    orm_get_section,
     orm_get_sections,
     orm_set_banner_description,
     orm_set_banner_photo,
@@ -45,6 +46,17 @@ admin_cms_router.callback_query.filter(IsAdmin())
 def _cap(text: str, limit: int = 1024) -> str:
     text = (text or "").strip()
     return text if len(text) <= limit else text[: limit - 1] + "…"
+
+async def _section_items_title(
+    session: AsyncSession,
+    *,
+    section_id: int,
+    page_num: int,
+    pages_total: int,
+) -> str:
+    section = await orm_get_section(session, section_id)
+    section_title = section.title if section else "Без названия"
+    return f"🧩 Элементы раздела: {section_title} (#{section_id})\nСтр. {page_num}/{pages_total}"
 
 async def _edit_or_send(
     msg: types.Message,
@@ -245,7 +257,12 @@ async def cms_callbacks(
             per_page=6,
             mode=new_mode,
         )
-        text = f"🧩 Элементы раздела #{callback_data.section}\nСтр. {page.page}/{page.pages}"
+        text = await _section_items_title(
+            session,
+            section_id=callback_data.section,
+            page_num=page.page,
+            pages_total=page.pages,
+        )
         kb = kb_admin_items(callback_data.section, page, mode=new_mode)
 
         try:
@@ -275,7 +292,12 @@ async def cms_callbacks(
             mode=mode,
         )
 
-        text = f"🧩 Элементы раздела #{callback_data.section}\nСтр. {page.page}/{page.pages}"
+        text = await _section_items_title(
+            session,
+            section_id=callback_data.section,
+            page_num=page.page,
+            pages_total=page.pages,
+        )
         kb = kb_admin_items(callback_data.section, page, mode=mode)
 
         await _edit_or_send(msg, text=text, kb=kb)
@@ -343,7 +365,12 @@ async def cms_callbacks(
             per_page=6,
             mode=mode,
         )
-        text = f"🧩 Элементы раздела #{callback_data.section}\nСтр. {page.page}/{page.pages}"
+        text = await _section_items_title(
+            session,
+            section_id=callback_data.section,
+            page_num=page.page,
+            pages_total=page.pages,
+        )
         kb = kb_admin_items(callback_data.section, page, mode=mode)
 
         try:
