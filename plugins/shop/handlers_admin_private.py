@@ -43,6 +43,8 @@ SHOP_KB = get_keyboard(
     sizes=(2, 1),
 )
 
+async def _open_shop_menu(message: types.Message) -> None:
+    await message.answer("🛒 Товары: что хотите сделать?", reply_markup=SHOP_KB)
 
 
 
@@ -64,8 +66,9 @@ class AddProduct(StatesGroup):
 
 
 @admin_router.message(Command("shop"))
+@admin_router.message(F.text == "Товары")
 async def shop_menu(message: types.Message):
-    await message.answer("🛒 Товары: что хотите сделать?", reply_markup=SHOP_KB)
+    await _open_shop_menu(message)
 
 @admin_router.message(F.text == "⬅️ Назад в админ-меню")
 async def back_to_admin_menu(message: types.Message):
@@ -75,7 +78,7 @@ async def back_to_admin_menu(message: types.Message):
 # ---------------- Просмотр ассортимента ----------------
 
 @admin_router.message(F.text == "Ассортимент")
-async def starring_at_product(message: types.Message, session: AsyncSession):
+async def show_products(message: types.Message, session: AsyncSession):
     products = await orm_get_products(session)
 
     if not products:
