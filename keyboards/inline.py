@@ -12,6 +12,7 @@ from common.capabilities import caps as get_caps
 from database.models import Booking, ContentItem, Section, Service, TimeSlot
 from keyboards.callbacks import (
     AdminCB,
+    BannerAdminCB,
     BookingAdminCB,
     BookingCB,
     MenuCB,
@@ -736,6 +737,61 @@ def kb_admin_booking_card(booking_id: int, *, status: str, p: int, mode: int, da
             callback_data=BookingAdminCB(action="list", p=p, mode=mode, day_mode=day_mode).pack(),
         ),
         InlineKeyboardButton(text="🏠 В админ-меню", callback_data=BookingAdminCB(action="home").pack()),
+    )
+
+    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+
+
+def kb_admin_banners() -> types.InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+
+    titles = {
+        "main": "🏠 Главная",
+        "about": "ℹ️ О проекте",
+        "help": "❓ Помощь",
+        "contacts": "📞 Контакты",
+    }
+
+    for page, title in titles.items():
+        kb.add(
+            InlineKeyboardButton(
+                text=title,
+                callback_data=BannerAdminCB(action="open", page=page).pack(),
+            )
+        )
+
+    kb.row(
+        InlineKeyboardButton(
+            text="🏠 В админ-меню",
+            callback_data=BannerAdminCB(action="home").pack(),
+        )
+    )
+
+    return cast(types.InlineKeyboardMarkup, kb.adjust(1).as_markup())
+
+def kb_admin_banner_card(page: str) -> types.InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+
+    kb.row(
+        InlineKeyboardButton(
+            text="✏️ Изменить текст",
+            callback_data=BannerAdminCB(action="edit_desc", page=page).pack(),
+        ),
+        InlineKeyboardButton(
+            text="🖼️ Изменить фото",
+            callback_data=BannerAdminCB(action="edit_photo", page=page).pack(),
+        ),
+    )
+
+    kb.row(
+        InlineKeyboardButton(
+            text="⬅️ К баннерам",
+            callback_data=BannerAdminCB(action="list").pack(),
+        ),
+        InlineKeyboardButton(
+            text="🏠 В админ-меню",
+            callback_data=BannerAdminCB(action="home").pack(),
+        ),
     )
 
     return cast(types.InlineKeyboardMarkup, kb.as_markup())

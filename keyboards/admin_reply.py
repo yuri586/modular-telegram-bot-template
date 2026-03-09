@@ -26,7 +26,7 @@ def _sizes_for(n: int) -> tuple[int, ...]:
 def admin_kb(c: Caps | None = None) -> ReplyKeyboardMarkup:
     c = c or get_caps()
 
-    btns: list[str] = ["Контент"]
+    btns: list[str] = ["Контент","Баннеры"]
     btns += load_enabled_plugin_admin_buttons(c)
 
     return get_keyboard(
