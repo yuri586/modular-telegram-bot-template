@@ -36,23 +36,7 @@ def admin_kb(c: Caps | None = None) -> ReplyKeyboardMarkup:
     )
 
 
-def shop_kb(c: Caps | None = None) -> ReplyKeyboardMarkup:
-    c = c or get_caps()
-    if not c.shop:
-        return get_keyboard(
-            "Контент",
-            placeholder="Админ: выбери действие",
-            sizes=(1,),
-        )
 
-    return get_keyboard(
-        "Добавить товар",
-        "Товары",
-        "Оставить отзыв",
-        placeholder="Админ: выбери действие",
-        sizes=(2, 1),
-    )
 
 
 ADMIN_KB = admin_kb()
-SHOP_KB = shop_kb()

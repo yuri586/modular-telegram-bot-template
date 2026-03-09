@@ -20,7 +20,7 @@ def clean_text(text: str):
 async def update_admins(message: types.Message, bot: Bot):
     admins = await bot.get_chat_administrators(message.chat.id)
     #просмотреть все данные и свойства полученых объектов админов
-    print(admins)
+   
 
     # Собираем ID админов группы
     admin_ids = {
