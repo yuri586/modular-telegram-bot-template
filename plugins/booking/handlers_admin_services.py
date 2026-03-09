@@ -72,12 +72,52 @@ async def _edit_or_send(
         await msg.answer(text, reply_markup=kb)
 
 
-async def _show_services_list(message: types.Message, session: AsyncSession, *, show: int) -> None:
+async def _show_services_list(
+    message: types.Message,
+    session: AsyncSession,
+    *,
+    show: int,
+    notice: str | None = None,
+) -> None:
     services = await orm_get_services(session, include_inactive=bool(show))
     text = "🧾 Услуги:"
+    if notice:
+        text = f"{notice}\n\n{text}"
     kb = kb_services_admin_list(services, show=show)
     await message.answer(text, reply_markup=kb)
 
+
+async def _show_service_card(
+    message: types.Message,
+    session: AsyncSession,
+    *,
+    service_id: int,
+    show: int,
+    notice: str | None = None,
+) -> None:
+    s = await orm_get_service(session, service_id)
+    if not s:
+        await _show_services_list(message, session, show=show, notice="Услуга не найдена.")
+        return
+
+    slots_count, bookings_count, active_bookings_count = await orm_get_service_dependency_stats(
+        session, s.id
+    )
+    text = _service_card_text(
+        title=s.title,
+        description=s.description,
+        price=s.price,
+        slots_count=slots_count,
+        bookings_count=bookings_count,
+        active_bookings_count=active_bookings_count,
+    )
+    if notice:
+        text = f"{notice}\n\n{text}"
+
+    await message.answer(
+        text,
+        reply_markup=kb_service_admin_card(s.id, is_active=s.is_active, show=show),
+    )
 
 def _service_card_text(
     *,
@@ -387,9 +427,9 @@ async def add_svc_price(message: types.Message, state: FSMContext, session: Asyn
     )
 
     show = int(data.get("show", 0) or 0)
+
     await state.clear()
-    await message.answer("✅ Услуга добавлена.", reply_markup=ADMIN_KB)
-    # можно сразу показать список:
+    await message.answer("✅ Услуга добавлена.", reply_markup=types.ReplyKeyboardRemove())
     await _show_services_list(message, session, show=show)
 
 
@@ -449,9 +489,15 @@ async def edit_svc_price(message: types.Message, state: FSMContext, session: Asy
     )
 
     show = int(data.get("show", 0) or 0)
+
     await state.clear()
-    await message.answer("✅ Услуга обновлена.", reply_markup=ADMIN_KB)
-    await _show_services_list(message, session, show=show)
+    await message.answer("✅ Услуга обновлена.", reply_markup=types.ReplyKeyboardRemove())
+    await _show_service_card(
+        message,
+        session,
+        service_id=service_id,
+        show=show,
+    )
 
 
 # ----------------------------
@@ -460,8 +506,32 @@ async def edit_svc_price(message: types.Message, state: FSMContext, session: Asy
 
 @services_admin_router.message(StateFilter("*"), Command("отмена"))
 @services_admin_router.message(StateFilter("*"), F.text.casefold() == "отмена")
-async def svc_cancel(message: types.Message, state: FSMContext):
-    if await state.get_state() is None:
+async def svc_cancel(message: types.Message, state: FSMContext, session: AsyncSession):
+    current_state = await state.get_state()
+    if current_state is None:
         return
+
+    data = await state.get_data()
     await state.clear()
-    await message.answer("Ок, отменено.", reply_markup=ADMIN_KB)
+
+    await message.answer("Ок, отменено.", reply_markup=types.ReplyKeyboardRemove())
+
+    service_id = data.get("service_id")
+    show = int(data.get("show", 0) or 0)
+
+    if service_id:
+        await _show_service_card(
+            message,
+            session,
+            service_id=int(service_id),
+            show=show,
+            notice="Редактирование отменено.",
+        )
+        return
+
+    await _show_services_list(
+        message,
+        session,
+        show=show,
+        notice="Добавление отменено.",
+    )
