@@ -70,6 +70,16 @@ def _parse_time_text(raw: str) -> time | None:
 def _slot_in_past(day: date, start_time: time) -> bool:
     return datetime.combine(day, start_time) < datetime.now()
 
+def _old_slot_datetime_from_state(data: dict) -> datetime | None:
+    try:
+        old_day = date.fromisoformat(str(data["old_day"]))
+        old_time = _parse_time_text(str(data["old_time"]))
+        if not old_time:
+            return None
+        return datetime.combine(old_day, old_time)
+    except Exception:
+        return None
+
 
 def _parse_slot_cmd(text: str) -> tuple[int, date, time] | None:
     parts = (text or "").split()
@@ -335,11 +345,19 @@ async def slots_callbacks(
         await state.set_state(EditSlotFSM.day)
 
         await call.answer()
+        old_is_past = _slot_in_past(slot.day, slot.start_time)
+
+        hint = (
+            "/отмена — выйти."
+            if old_is_past
+            else "'.' — оставить старую дату, /отмена — выйти."
+        )
+
         await msg.answer(
             f"✏️ Редактирование слота ({service_title})\n"
             f"Текущие: {slot.day.isoformat()} {slot.start_time.strftime('%H:%M')}\n\n"
             "Шаг 1/2: введи новую дату YYYY-MM-DD.\n"
-            "'.' — оставить старую дату, /отмена — выйти.",
+            f"{hint}",
             reply_markup=types.ReplyKeyboardRemove(),
         )
         return
@@ -550,7 +568,15 @@ async def edit_slot_day_step(message: types.Message, state: FSMContext):
     data = await state.get_data()
     raw = (message.text or "").strip()
 
+    old_dt = _old_slot_datetime_from_state(data)
+
     if raw == ".":
+        if old_dt and old_dt < datetime.now():
+            await message.answer(
+                "Старую дату оставить нельзя: текущий слот уже в прошлом.\n"
+                "Введи новую дату в формате YYYY-MM-DD."
+            )
+            return
         day = date.fromisoformat(str(data["old_day"]))
     else:
         day = _parse_day_text(raw)
@@ -570,11 +596,19 @@ async def edit_slot_day_step(message: types.Message, state: FSMContext):
 async def edit_slot_time_step(message: types.Message, state: FSMContext, session: AsyncSession):
     data = await state.get_data()
     raw = (message.text or "").strip()
+    day = date.fromisoformat(str(data["day"]))
 
     if raw == ".":
         slot_time = _parse_time_text(str(data["old_time"]))
         if not slot_time:
             await message.answer("Не удалось взять старое время. Введи HH:MM.")
+            return
+
+        if _slot_in_past(day, slot_time):
+            await message.answer(
+                "Старое время оставить нельзя: итоговый слот уже в прошлом.\n"
+                "Введи новое время в формате HH:MM."
+            )
             return
     else:
         slot_time = _parse_time_text(raw)
@@ -582,10 +616,9 @@ async def edit_slot_time_step(message: types.Message, state: FSMContext, session
             await message.answer("Неверное время. Формат: HH:MM или '.'")
             return
 
-    day = date.fromisoformat(str(data["day"]))
-    if _slot_in_past(day, slot_time):
-        await message.answer("Слот в прошлом. Выбери другое время.")
-        return
+        if _slot_in_past(day, slot_time):
+            await message.answer("Слот в прошлом. Выбери другое время.")
+            return
 
     slot_id = int(data["slot_id"])
     service_id = int(data["service_id"])
