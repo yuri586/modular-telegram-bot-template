@@ -483,6 +483,17 @@ def kb_booking_resume(labels: Mapping[str, str]) -> types.InlineKeyboardMarkup:
     return cast(types.InlineKeyboardMarkup, kb.as_markup())
 
 
+def kb_booking_empty(labels: Mapping[str, str]) -> types.InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(
+            text=labels["home_main"],
+            callback_data=MenuCB(level=0, page="main").pack(),
+        )
+    )
+    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+
+
 def _booking_title(booking: Booking) -> str:
     service_title = booking.service.title if booking.service else f"Услуга #{booking.service_id}"
     if booking.slot:
@@ -523,6 +534,8 @@ def kb_booking_my_card(booking_id: int, labels: Mapping[str, str]) -> types.Inli
         InlineKeyboardButton(text=labels["home_main"], callback_data=MenuCB(level=0, page="main").pack()),
     )
     return cast(types.InlineKeyboardMarkup, kb.as_markup())
+
+
 
 
 

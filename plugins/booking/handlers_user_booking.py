@@ -30,6 +30,7 @@ from keyboards.callbacks import BookingCB
 from keyboards.inline import (
     kb_booking_confirm,
     kb_booking_days,
+    kb_booking_empty,
     kb_booking_my_card,
     kb_booking_my_list,
     kb_booking_resume,
@@ -68,7 +69,6 @@ def _normalize_phone(raw: str) -> str | None:
         return None
     return normalized[:30]
 
-labels = ui_labels()
 
 def _phone_request_kb() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
@@ -199,7 +199,11 @@ async def show_services_screen(msg: types.Message, session: AsyncSession) -> Non
 async def booking_cmd(message: types.Message, session: AsyncSession):
     services = await orm_get_services(session, include_inactive=False)
     if not services:
-        await message.answer("Пока нет доступных услуг.")
+        labels = ui_labels()
+        await message.answer(
+            "Пока нет доступных услуг.",
+            reply_markup=kb_booking_empty(labels),
+        )
         return
 
     labels = ui_labels()
@@ -218,9 +222,10 @@ async def mybookings_cmd(message: types.Message, session: AsyncSession) -> None:
     bookings = await orm_get_user_bookings(session, tg_id=from_user.id, active_only=True)
     if not bookings:
         services = await orm_get_services(session, include_inactive=False)
+        kb = kb_booking_services(services, labels) if services else kb_booking_empty(labels)
         await message.answer(
             "У тебя пока нет активных записей.",
-            reply_markup=kb_booking_services(services, labels),
+            reply_markup=kb,
         )
         return
 
@@ -231,7 +236,11 @@ async def mybookings_cmd(message: types.Message, session: AsyncSession) -> None:
 async def booking_text(message: types.Message, session: AsyncSession) -> None:
     services = await orm_get_services(session, include_inactive=False)
     if not services:
-        await message.answer("Пока нет доступных услуг.")
+        labels = ui_labels()
+        await message.answer(
+            "Пока нет доступных услуг.",
+            reply_markup=kb_booking_empty(labels),
+        )
         return
 
     labels = ui_labels()
@@ -261,7 +270,12 @@ async def booking_callbacks(
     if action == "services":
         services = await orm_get_services(session, include_inactive=False)
         if not services:
-            await call.answer("Нет услуг", show_alert=True)
+            await _edit_or_send(
+                msg,
+                text="Пока нет доступных услуг.",
+                kb=kb_booking_empty(labels),
+            )
+            await call.answer()
             return
         await _edit_or_send(msg, text="📅 Выбери услугу:", kb=kb_booking_services(services, labels))
         await call.answer()
@@ -272,8 +286,12 @@ async def booking_callbacks(
         bookings = await orm_get_user_bookings(session, tg_id=call.from_user.id, active_only=True)
         if not bookings:
             services = await orm_get_services(session, include_inactive=False)
-            kb = kb_booking_services(services, labels) if services else None
-            await _edit_or_send(msg, text="У тебя пока нет активных записей.", kb=kb)
+            kb = kb_booking_services(services, labels) if services else kb_booking_empty(labels)
+            await _edit_or_send(
+                msg,
+                text="У тебя пока нет активных записей.",
+                kb=kb,
+            )
             await call.answer()
             return
 
@@ -323,7 +341,7 @@ async def booking_callbacks(
         else:
             services = await orm_get_services(session, include_inactive=False)
             text = f"❌ Запись #{booking.id} отменена.\nАктивных записей больше нет."
-            kb = kb_booking_services(services, labels) if services else None
+            kb = kb_booking_services(services, labels) if services else kb_booking_empty(labels)
 
         await _edit_or_send(
             msg,
@@ -343,7 +361,7 @@ async def booking_callbacks(
         days = await orm_get_timeslots_days(session, service_id=s.id)
         if not days:
             services = await orm_get_services(session, include_inactive=False)
-            kb = kb_booking_services(services, labels) if services else None
+            kb = kb_booking_services(services, labels) if services else kb_booking_empty(labels)
             await _edit_or_send(
                 msg,
                 text=f"🧾 {s.title}\n\nНет свободных дат.",
