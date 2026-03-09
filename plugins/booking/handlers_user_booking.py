@@ -149,6 +149,13 @@ async def _edit_or_send(
         await msg.answer(text, reply_markup=kb)
 
 
+async def _clear_inline_markup(msg: types.Message) -> None:
+    try:
+        await msg.edit_reply_markup(reply_markup=None)
+    except TelegramBadRequest:
+        pass
+
+
 def _booking_card_text(booking) -> str:
     service_title = booking.service.title if booking.service else f"#{booking.service_id}"
     slot = booking.slot
@@ -260,10 +267,19 @@ async def booking_callbacks(
         return
 
     action = callback_data.action
+
     labels = ui_labels()
 
     if not call.from_user:
         await call.answer("Не удалось определить пользователя", show_alert=True)
+        return
+
+    current_state = await state.get_state()
+    if current_state == BookingContactFSM.waiting_phone.state:
+        await call.answer(
+            "Сначала отправь номер телефона или нажми «Отмена».",
+            show_alert=True,
+        )
         return
 
     # 1) список услуг
@@ -464,6 +480,9 @@ async def booking_callbacks(
                 slot_id=callback_data.slot,
                 customer_name=name,
             )
+
+            await _clear_inline_markup(msg)
+
             await msg.answer(
                 "Чтобы завершить запись, отправь номер телефона.\n"
                 "Можно нажать кнопку ниже или ввести номер вручную.",
