@@ -1,11 +1,11 @@
 # database/orm_query.py
 from __future__ import annotations
 
-from datetime import date, time
+from datetime import date, datetime, time
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, cast
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -807,12 +807,25 @@ async def orm_get_timeslots_days(
     include_inactive: bool = False,
     include_booked: bool = False,
 ) -> list[date]:
+    today = date.today()
+    now_time = datetime.now().time()
+
     stmt = select(TimeSlot.day).where(TimeSlot.service_id == service_id)
 
     if not include_inactive:
         stmt = stmt.where(TimeSlot.is_active == True)  # noqa: E712
     if not include_booked:
         stmt = stmt.where(TimeSlot.is_booked == False)  # noqa: E712
+
+    stmt = stmt.where(
+        or_(
+            TimeSlot.day > today,
+            and_(
+                TimeSlot.day == today,
+                TimeSlot.start_time >= now_time,
+            ),
+        )
+    )
 
     stmt = stmt.group_by(TimeSlot.day).order_by(TimeSlot.day.asc())
     res = await session.execute(stmt)
@@ -836,6 +849,12 @@ async def orm_get_timeslots_by_day(
         stmt = stmt.where(TimeSlot.is_active == True)  # noqa: E712
     if not include_booked:
         stmt = stmt.where(TimeSlot.is_booked == False)  # noqa: E712
+
+    if day < date.today():
+        return []
+
+    if day == date.today():
+        stmt = stmt.where(TimeSlot.start_time >= datetime.now().time())
 
     stmt = stmt.order_by(TimeSlot.start_time.asc())
     res = await session.execute(stmt)
