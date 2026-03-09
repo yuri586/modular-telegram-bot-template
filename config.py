@@ -98,7 +98,6 @@ class Settings:
     SEED_DEMO: bool = env_bool("SEED_DEMO", "0")
     LOG_LEVEL: str = env_choice("LOG_LEVEL", LOG_LEVELS, "INFO")
 
-    DB_SCHEMA_HELPERS: bool = env_bool("DB_SCHEMA_HELPERS", "0")
 
 
 settings = Settings()
