@@ -31,12 +31,19 @@ from keyboards.inline import (
     kb_service_admin_purge_confirm,
     kb_services_admin_list,
 )
+from keyboards.reply import get_keyboard
 
 logger = logging.getLogger(__name__)
 
 services_admin_router = Router()
 services_admin_router.message.filter(ChatTypeFilter(["private"]), IsAdmin())
 services_admin_router.callback_query.filter(IsAdmin())
+
+FSM_CANCEL_KB = get_keyboard(
+    "Отмена",
+    placeholder="Можно отменить действие",
+    sizes=(1,),
+)
 
 
 class AddService(StatesGroup):
@@ -353,7 +360,7 @@ async def services_callbacks(
         await state.set_state(AddService.title)
         await call.answer()
         if call.message:
-            await call.message.answer("Введите название услуги:", reply_markup=types.ReplyKeyboardRemove())
+            await call.message.answer("Введите название услуги:", reply_markup=FSM_CANCEL_KB)
         return
 
     if callback_data.action == "edit" and callback_data.service:
@@ -376,7 +383,7 @@ async def services_callbacks(
                 "✏️ Редактирование услуги\n"
                 "Введите новый title.\n"
                 "Правила: '.' оставить старое, /отмена — выйти.",
-                reply_markup=types.ReplyKeyboardRemove(),
+                reply_markup=FSM_CANCEL_KB,
             )
         return
 
@@ -386,6 +393,44 @@ async def services_callbacks(
 # ----------------------------
 # FSM: ADD SERVICE
 # ----------------------------
+@services_admin_router.message(
+    StateFilter(AddService.title, AddService.description, AddService.price, EditService.title, EditService.description, EditService.price),
+    Command("отмена"),
+)
+@services_admin_router.message(
+    StateFilter(AddService.title, AddService.description, AddService.price, EditService.title, EditService.description, EditService.price),
+    F.text.casefold() == "отмена",
+)
+async def svc_cancel(message: types.Message, state: FSMContext, session: AsyncSession):
+    current_state = await state.get_state()
+    if current_state is None:
+        return
+
+    data = await state.get_data()
+    await state.clear()
+
+    await message.answer("Ок, отменено.", reply_markup=types.ReplyKeyboardRemove())
+
+    service_id = data.get("service_id")
+    show = int(data.get("show", 0) or 0)
+
+    if service_id:
+        await _show_service_card(
+            message,
+            session,
+            service_id=int(service_id),
+            show=show,
+            notice="Редактирование отменено.",
+        )
+        return
+
+    await _show_services_list(
+        message,
+        session,
+        show=show,
+        notice="Добавление отменено.",
+    )
+
 
 @services_admin_router.message(AddService.title, F.text)
 async def add_svc_title(message: types.Message, state: FSMContext):
@@ -504,34 +549,4 @@ async def edit_svc_price(message: types.Message, state: FSMContext, session: Asy
 # FSM: CANCEL
 # ----------------------------
 
-@services_admin_router.message(StateFilter("*"), Command("отмена"))
-@services_admin_router.message(StateFilter("*"), F.text.casefold() == "отмена")
-async def svc_cancel(message: types.Message, state: FSMContext, session: AsyncSession):
-    current_state = await state.get_state()
-    if current_state is None:
-        return
 
-    data = await state.get_data()
-    await state.clear()
-
-    await message.answer("Ок, отменено.", reply_markup=types.ReplyKeyboardRemove())
-
-    service_id = data.get("service_id")
-    show = int(data.get("show", 0) or 0)
-
-    if service_id:
-        await _show_service_card(
-            message,
-            session,
-            service_id=int(service_id),
-            show=show,
-            notice="Редактирование отменено.",
-        )
-        return
-
-    await _show_services_list(
-        message,
-        session,
-        show=show,
-        notice="Добавление отменено.",
-    )
