@@ -133,9 +133,13 @@ def kb_items_list(
 
     keyboard.row(
         InlineKeyboardButton(
-            text=labels["to_sections"],  # было "⬅️ К разделам"
+            text=labels["to_sections"],
             callback_data=MenuCB(level=1, page="sections").pack(),
-        )
+        ),
+        InlineKeyboardButton(
+            text=labels["home_main"],
+            callback_data=MenuCB(level=0, page="main").pack(),
+        ),
     )
 
     return cast(types.InlineKeyboardMarkup, keyboard.adjust(1).as_markup())
