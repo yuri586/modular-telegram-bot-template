@@ -48,3 +48,7 @@ class BookingAdminCB(CallbackData, prefix="abk"):
     p: int = 1
     mode: int = 0
     day_mode: int = 2
+
+class BannerAdminCB(CallbackData, prefix="bnr"):
+    action: str
+    page: str | None = None

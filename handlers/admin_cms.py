@@ -13,16 +13,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database.orm_query import (
     orm_add_item,
     orm_delete_item,
+    orm_get_banner,
     orm_get_item,
     orm_get_items_page,
     orm_get_sections,
+    orm_set_banner_description,
+    orm_set_banner_photo,
     orm_toggle_item_active,
     orm_update_item,
 )
 from filters.chat_types import ChatTypeFilter, IsAdmin
 from keyboards.admin_reply import ADMIN_KB
-from keyboards.callbacks import AdminCB
-from keyboards.inline import kb_admin_item_card, kb_admin_items, kb_admin_sections
+from keyboards.callbacks import AdminCB, BannerAdminCB
+from keyboards.inline import (
+    kb_admin_banner_card,
+    kb_admin_banners,
+    kb_admin_item_card,
+    kb_admin_items,
+    kb_admin_sections,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +60,49 @@ async def _edit_or_send(
     except TelegramBadRequest:
         await msg.answer(text, reply_markup=kb)
 
+async def _show_admin_banner(
+    msg: types.Message,
+    *,
+    page: str,
+    session: AsyncSession,
+    notice: str | None = None,
+) -> None:
+    banner = await orm_get_banner(session, page)
+    if not banner:
+        await msg.answer("Баннер не найден", reply_markup=ADMIN_KB)
+        return
+
+    title_map = {
+        "main": "🏠 Главная",
+        "about": "ℹ️ О проекте",
+        "help": "❓ Помощь",
+        "contacts": "📞 Контакты",
+    }
+    title = title_map.get(page, page)
+
+    body = banner.description or "—"
+    prefix = f"{notice}\n\n" if notice else ""
+    text = f"{prefix}<b>{title}</b>\n\n{body}"
+    kb = kb_admin_banner_card(page)
+
+    try:
+        if banner.photo:
+            await msg.answer_photo(
+                photo=banner.photo,
+                caption=_cap(text),
+                reply_markup=kb,
+            )
+        else:
+            await msg.answer(
+                _cap(text),
+                reply_markup=kb,
+            )
+    except TelegramBadRequest:
+        await msg.answer(
+            _cap(text),
+            reply_markup=kb,
+        )
+
 
 class AddItem(StatesGroup):
     title = State()
@@ -64,6 +116,10 @@ class EditItem(StatesGroup):
     body = State()
     photo = State()
     sort_order = State()
+
+class EditBanner(StatesGroup):
+    description = State()
+    photo = State()
 
 
 @admin_cms_router.message(Command("admin"))
@@ -84,6 +140,14 @@ async def cms_entry(message: types.Message, session: AsyncSession):
 
     await message.answer("Выбери раздел:", reply_markup=types.ReplyKeyboardRemove())
     await message.answer("Выбери раздел:", reply_markup=kb_admin_sections(sections))
+
+@admin_cms_router.message(Command("banners"))
+async def admin_banners_cmd(message: types.Message):
+    await message.answer("Баннеры:", reply_markup=kb_admin_banners())
+
+@admin_cms_router.message(F.text == "Баннеры")
+async def admin_banners_button(message: types.Message):
+    await message.answer("Баннеры:", reply_markup=kb_admin_banners())
 
 
 @admin_cms_router.callback_query(AdminCB.filter())
@@ -346,6 +410,114 @@ async def cms_callbacks(
     await call.answer("Неизвестное действие", show_alert=True)
 
 
+@admin_cms_router.callback_query(BannerAdminCB.filter())
+async def banner_callbacks(
+    call: types.CallbackQuery,
+    callback_data: BannerAdminCB,
+    session: AsyncSession,
+    state: FSMContext,
+):
+    msg = call.message
+    if not isinstance(msg, types.Message):
+        await call.answer()
+        return
+
+    action = callback_data.action
+    page = callback_data.page
+
+    if action == "home":
+        await call.answer()
+        await msg.answer("Админ-панель:", reply_markup=ADMIN_KB)
+        return
+
+    if action == "list":
+        await call.answer()
+        await _edit_or_send(msg, text="Баннеры:", kb=kb_admin_banners())
+        return
+
+    if action == "open":
+        if not page:
+            await call.answer("Нет page", show_alert=True)
+            return
+
+        banner = await orm_get_banner(session, page)
+        if not banner:
+            await call.answer("Баннер не найден", show_alert=True)
+            return
+
+        title_map = {
+            "main": "🏠 Главная",
+            "about": "ℹ️ О проекте",
+            "help": "❓ Помощь",
+            "contacts": "📞 Контакты",
+        }
+        title = title_map.get(page, page)
+        text = f"<b>{title}</b>\n\n{banner.description or '—'}"
+        kb = kb_admin_banner_card(page)
+
+        try:
+            if banner.photo:
+                cap = _cap(text)
+                if msg.photo:
+                    await msg.edit_media(
+                        InputMediaPhoto(media=banner.photo, caption=cap),
+                        reply_markup=kb,
+                    )
+                else:
+                    await msg.answer_photo(
+                        photo=banner.photo,
+                        caption=cap,
+                        reply_markup=kb,
+                    )
+            else:
+                if msg.photo:
+                    await msg.edit_caption(caption=_cap(text), reply_markup=kb)
+                else:
+                    await msg.edit_text(text=_cap(text), reply_markup=kb)
+        except TelegramBadRequest:
+            await msg.answer(_cap(text), reply_markup=kb)
+
+        await call.answer()
+        return
+
+    if action == "edit_desc":
+        if not page:
+            await call.answer("Нет page", show_alert=True)
+            return
+
+        await state.clear()
+        await state.update_data(page=page)
+        await state.set_state(EditBanner.description)
+
+        await call.answer()
+        await msg.answer(
+            "Введите новый description баннера.\n"
+            "'.' — оставить как есть\n"
+            "'-' — очистить текст",
+            reply_markup=types.ReplyKeyboardRemove(),
+        )
+        return
+
+    if action == "edit_photo":
+        if not page:
+            await call.answer("Нет page", show_alert=True)
+            return
+
+        await state.clear()
+        await state.update_data(page=page)
+        await state.set_state(EditBanner.photo)
+
+        await call.answer()
+        await msg.answer(
+            "Отправьте новое фото.\n"
+            "'.' — оставить текущее\n"
+            "'-' — удалить фото",
+            reply_markup=types.ReplyKeyboardRemove(),
+        )
+        return
+
+    await call.answer("Неизвестное действие", show_alert=True)
+
 # -----------------------------
 # FSM: ADD ITEM
 # -----------------------------
@@ -503,6 +675,96 @@ async def edit_item_finish(message: types.Message, state: FSMContext, session: A
 
 
 # -----------------------------
+# FSM: EDIT BANNER
+# -----------------------------
+
+@admin_cms_router.message(EditBanner.description, F.text)
+async def edit_banner_description(
+    message: types.Message,
+    state: FSMContext,
+    session: AsyncSession,
+):
+    data = await state.get_data()
+    page = str(data["page"])
+    text = (message.text or "").strip()
+
+    if text == ".":
+        await state.clear()
+        await _show_admin_banner(
+            message,
+            page=page,
+            session=session,
+            notice="Ок, без изменений.",
+        )
+        return
+
+    if text == "-":
+        text = ""
+
+    await orm_set_banner_description(session, page, text)
+    await state.clear()
+
+    await _show_admin_banner(
+        message,
+        page=page,
+        session=session,
+        notice="✅ Текст баннера обновлён.",
+    )
+
+@admin_cms_router.message(EditBanner.photo, F.photo)
+async def edit_banner_photo_new(
+    message: types.Message,
+    state: FSMContext,
+    session: AsyncSession,
+):
+    data = await state.get_data()
+    page = str(data["page"])
+    photo = message.photo[-1].file_id if message.photo else None
+
+    await orm_set_banner_photo(session, page, photo)
+    await state.clear()
+
+    await _show_admin_banner(
+        message,
+        page=page,
+        session=session,
+        notice="✅ Фото баннера обновлено.",
+    )
+
+@admin_cms_router.message(EditBanner.photo, F.text)
+async def edit_banner_photo_text(
+    message: types.Message,
+    state: FSMContext,
+    session: AsyncSession,
+):
+    data = await state.get_data()
+    page = str(data["page"])
+    text = (message.text or "").strip()
+
+    if text == ".":
+        await state.clear()
+        await _show_admin_banner(
+            message,
+            page=page,
+            session=session,
+            notice="Ок, без изменений.",
+        )
+        return
+
+    if text == "-":
+        await orm_set_banner_photo(session, page, None)
+        await state.clear()
+        await _show_admin_banner(
+            message,
+            page=page,
+            session=session,
+            notice="✅ Фото баннера удалено.",
+        )
+        return
+
+    await message.answer("Нужно отправить фото, '.' или '-'")
+
+# -----------------------------
 # FSM: CANCEL
 # -----------------------------
 @admin_cms_router.message(StateFilter("*"), Command("отмена"))
@@ -512,3 +774,5 @@ async def cms_cancel(message: types.Message, state: FSMContext):
         return
     await state.clear()
     await message.answer("Ок, отменено.", reply_markup=ADMIN_KB)
+
+

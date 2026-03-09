@@ -123,7 +123,7 @@ async def orm_get_banner(session: AsyncSession, name: str) -> Banner | None:
     return result.scalar_one_or_none()
 
 
-async def orm_set_banner_photo(session: AsyncSession, name: str, photo: str) -> None:
+async def orm_set_banner_photo(session: AsyncSession, name: str, photo: str | None) -> None:
     await session.execute(update(Banner).where(Banner.name == name).values(photo=photo))
     await session.commit()
 
@@ -134,6 +134,10 @@ async def orm_set_banner_description(session: AsyncSession, name: str, descripti
     )
     await session.commit()
 
+
+async def orm_get_banners(session: AsyncSession) -> list[Banner]:
+    result = await session.execute(select(Banner).order_by(Banner.name.asc()))
+    return list(result.scalars().all())
 
 # ----------------------------
 # USERS (core)
