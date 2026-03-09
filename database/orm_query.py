@@ -93,29 +93,14 @@ async def orm_delete_product(session: AsyncSession, product_id: int) -> None:
     await session.commit()
 
 
-async def orm_get_products_page(
-    session: AsyncSession,
-    *,
-    page: int = 1,
-    per_page: int = 6,
-) -> Page[Product]:
-    stmt = select(Product).order_by(Product.id.desc())
-    return await paginate(session, stmt, page=page, per_page=per_page)
+
 
 
 # ----------------------------
 # BANNERS (L0 info pages)
 # ----------------------------
 
-async def orm_seed_banners(session: AsyncSession, pages: dict[str, str]) -> None:
-    result = await session.execute(select(Banner.name))
-    existing = set(result.scalars().all())
 
-    for name, desc in pages.items():
-        if name not in existing:
-            session.add(Banner(name=name, description=desc, photo=None))
-
-    await session.commit()
 
 
 async def orm_get_banner(session: AsyncSession, name: str) -> Banner | None:
@@ -135,9 +120,7 @@ async def orm_set_banner_description(session: AsyncSession, name: str, descripti
     await session.commit()
 
 
-async def orm_get_banners(session: AsyncSession) -> list[Banner]:
-    result = await session.execute(select(Banner).order_by(Banner.name.asc()))
-    return list(result.scalars().all())
+
 
 # ----------------------------
 # USERS (core)
@@ -288,17 +271,7 @@ async def orm_get_section(session: AsyncSession, section_id: int) -> Section | N
     return result.scalar_one_or_none()
 
 
-async def orm_add_section(
-    session: AsyncSession,
-    title: str,
-    description: str | None = None,
-    photo: str | None = None,
-) -> Section:
-    obj = Section(title=title.strip(), description=description, photo=photo)
-    session.add(obj)
-    await session.commit()
-    await session.refresh(obj)
-    return obj
+
 
 
 # ----------------------------
@@ -693,17 +666,6 @@ async def orm_get_service_dependency_stats(
     active_bookings_count = int((await session.execute(active_bookings_count_stmt)).scalar_one())
 
     return slots_count, bookings_count, active_bookings_count
-
-
-async def orm_service_has_dependencies(session: AsyncSession, service_id: int) -> bool:
-    slots_count_stmt = select(func.count()).where(TimeSlot.service_id == service_id)
-    slots_count = int((await session.execute(slots_count_stmt)).scalar_one())
-    if slots_count > 0:
-        return True
-
-    bookings_count_stmt = select(func.count()).where(Booking.service_id == service_id)
-    bookings_count = int((await session.execute(bookings_count_stmt)).scalar_one())
-    return bookings_count > 0
 
 
 async def orm_get_active_booking_tg_ids_by_service(
