@@ -1,33 +1,28 @@
 from __future__ import annotations
 
 from config import settings
+from profiles.common_labels import BASE_LABELS, BOOKING_LABELS
 from profiles.registry import get_profile
 from profiles.ui_contract import ProfileUI
-
-_REQUIRED_LABELS = {
-    "sections",
-    "about",
-    "help",
-    "contacts",
-    "home",
-    "to_sections",
-    "back_to_list",
-    "home_main",
-    "to_services",
-    "to_days",
-    "back",
-    "to_my_bookings",
-}
 
 
 def _ui() -> ProfileUI:
     return get_profile(settings.DEMO_PROFILE).ui
 
 
+def _required_labels() -> set[str]:
+    required = set(BASE_LABELS.keys())
+
+    if settings.ENABLE_BOOKING:
+        required |= set(BOOKING_LABELS.keys())
+
+    return required
+
+
 def ui_labels() -> dict[str, str]:
     labels = dict(_ui().labels)
 
-    missing = _REQUIRED_LABELS - labels.keys()
+    missing = _required_labels() - labels.keys()
     if missing:
         raise RuntimeError(f"Profile UI labels missing: {sorted(missing)}")
 
