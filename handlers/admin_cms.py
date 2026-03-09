@@ -184,9 +184,6 @@ class EditBanner(StatesGroup):
 async def admin_home(message: types.Message):
     await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
 
-@admin_cms_router.message(F.text == "Товары")
-async def admin_go_shop(message: types.Message):
-    await message.answer("Ок. Управление товарами: команда /shop", reply_markup=ADMIN_KB)
 
 
 @admin_cms_router.message(F.text == "Контент")
