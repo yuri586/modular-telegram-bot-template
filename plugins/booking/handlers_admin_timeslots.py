@@ -133,6 +133,7 @@ async def _show_slots_list(
     service_id: int,
     page_num: int,
     mode: int,
+    notice: str | None = None,
 ) -> None:
     page = await orm_get_timeslots_page(
         session,
@@ -144,6 +145,8 @@ async def _show_slots_list(
     service = await orm_get_service(session, service_id)
     service_title = service.title if service else f"#{service_id}"
     text = f"🕒 Слоты: {service_title}\nСтр. {page.page}/{page.pages}"
+    if notice:
+        text = f"{notice}\n\n{text}"
     await _edit_or_send(msg, text=text, kb=kb_admin_timeslots(service_id, page, mode=mode))
 
 
@@ -155,6 +158,7 @@ async def _show_slot_card(
     slot_id: int,
     page_num: int,
     mode: int,
+    notice: str | None = None,
 ) -> bool:
     slot = await orm_get_timeslot(session, slot_id)
     if not slot:
@@ -171,6 +175,9 @@ async def _show_slot_card(
         is_active=slot.is_active,
         is_booked=slot.is_booked,
     )
+    if notice:
+        text = f"{notice}\n\n{text}"
+
     kb = kb_admin_timeslot_card(
         service_id,
         slot.id,
@@ -542,24 +549,27 @@ async def add_slot_time_step(message: types.Message, state: FSMContext, session:
         return
 
     try:
-        slot = await orm_add_timeslot(session, service_id=service_id, day=day, start_time=slot_time)
+        await orm_add_timeslot(session, service_id=service_id, day=day, start_time=slot_time)
     except Exception as e:
         logger.warning("Add slot failed: %s", e)
         await message.answer("Не удалось добавить слот (возможно, уже есть такой).")
         return
 
+    page_num = int(data.get("p", 1) or 1)
+    mode = int(data.get("mode", 0) or 0)
+
     await state.clear()
     await message.answer(
-        f"✅ Слот добавлен: {slot.day.isoformat()} {slot.start_time.strftime('%H:%M')}",
-        reply_markup=ADMIN_KB,
+        "✅ Слот добавлен.",
+        reply_markup=types.ReplyKeyboardRemove(),
     )
 
-    page = await orm_get_timeslots_page(session, service_id=service_id, page=1, per_page=10, mode=0)
-    service = await orm_get_service(session, service_id)
-    service_title = service.title if service else f"#{service_id}"
-    await message.answer(
-        f"🕒 Слоты: {service_title}\nСтр. {page.page}/{page.pages}",
-        reply_markup=kb_admin_timeslots(service_id, page, mode=0),
+    await _show_slots_list(
+        message,
+        session=session,
+        service_id=service_id,
+        page_num=page_num,
+        mode=mode,
     )
 
 
@@ -641,44 +651,63 @@ async def edit_slot_time_step(message: types.Message, state: FSMContext, session
         await message.answer("Слот не найден.")
         return
 
+    
     await state.clear()
-    await message.answer("✅ Слот обновлён.", reply_markup=ADMIN_KB)
+    await message.answer("✅ Слот обновлён.", reply_markup=types.ReplyKeyboardRemove())
 
-    slot = await orm_get_timeslot(session, slot_id)
-    if not slot:
-        await message.answer("Слот не найден.")
-        return
-
-    service = await orm_get_service(session, service_id)
-    service_title = service.title if service else f"#{service_id}"
-    has_bookings = await orm_slot_has_bookings(session, slot.id)
-    await message.answer(
-        _slot_card_text(
-            service_title=service_title,
-            slot_day=slot.day,
-            slot_time=slot.start_time,
-            is_active=slot.is_active,
-            is_booked=slot.is_booked,
-        ),
-        reply_markup=kb_admin_timeslot_card(
-            service_id,
-            slot.id,
-            p=page_num,
-            mode=mode,
-            is_active=slot.is_active,
-            is_booked=slot.is_booked,
-            has_bookings=has_bookings,
-        ),
+    await _show_slot_card(
+        message,
+        session=session,
+        service_id=service_id,
+        slot_id=slot_id,
+        page_num=page_num,
+        mode=mode,
+        notice=None,
     )
 
 
 @timeslots_admin_router.message(StateFilter("*"), Command("отмена"))
 @timeslots_admin_router.message(StateFilter("*"), F.text.casefold() == "отмена")
-async def slot_cancel(message: types.Message, state: FSMContext):
-    if await state.get_state() is None:
+async def slot_cancel(message: types.Message, state: FSMContext, session: AsyncSession):
+    current_state = await state.get_state()
+    if current_state is None:
         return
+
+    data = await state.get_data()
     await state.clear()
-    await message.answer("Ок, отменено.", reply_markup=ADMIN_KB)
+
+    await message.answer("Ок, отменено.", reply_markup=types.ReplyKeyboardRemove())
+
+    service_id = data.get("service_id")
+    slot_id = data.get("slot_id")
+    page_num = int(data.get("p", 1) or 1)
+    mode = int(data.get("mode", 0) or 0)
+
+    if service_id and slot_id:
+        ok = await _show_slot_card(
+            message,
+            session=session,
+            service_id=int(service_id),
+            slot_id=int(slot_id),
+            page_num=page_num,
+            mode=mode,
+            notice="Редактирование отменено.",
+        )
+        if ok:
+            return
+
+    if service_id:
+        await _show_slots_list(
+            message,
+            session=session,
+            service_id=int(service_id),
+            page_num=page_num,
+            mode=mode,
+            notice="Добавление отменено.",
+        )
+        return
+
+    await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
 
 
 @timeslots_admin_router.message(Command("slot"))
