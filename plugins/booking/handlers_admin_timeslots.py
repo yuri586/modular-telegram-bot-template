@@ -34,6 +34,7 @@ from keyboards.inline import (
     kb_admin_timeslot_purge_confirm,
     kb_admin_timeslots,
 )
+from keyboards.reply import get_keyboard
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,11 @@ timeslots_admin_router = Router()
 timeslots_admin_router.message.filter(ChatTypeFilter(["private"]), IsAdmin())
 timeslots_admin_router.callback_query.filter(IsAdmin())
 
+FSM_CANCEL_KB = get_keyboard(
+    "Отмена",
+    placeholder="Можно отменить действие",
+    sizes=(1,),
+)
 
 class AddSlotFSM(StatesGroup):
     day = State()
@@ -305,7 +311,7 @@ async def slots_callbacks(
             "Шаг 1/2: введи дату в формате YYYY-MM-DD\n"
             "Пример: 2026-03-01\n"
             "Команда /отмена — выйти из режима добавления.",
-            reply_markup=types.ReplyKeyboardRemove(),
+            reply_markup=FSM_CANCEL_KB,
         )
         return
 
@@ -365,7 +371,7 @@ async def slots_callbacks(
             f"Текущие: {slot.day.isoformat()} {slot.start_time.strftime('%H:%M')}\n\n"
             "Шаг 1/2: введи новую дату YYYY-MM-DD.\n"
             f"{hint}",
-            reply_markup=types.ReplyKeyboardRemove(),
+            reply_markup=FSM_CANCEL_KB,
         )
         return
 
@@ -517,6 +523,55 @@ async def slots_callbacks(
     await call.answer("Неизвестное действие", show_alert=True)
 
 
+@timeslots_admin_router.message(
+    StateFilter(AddSlotFSM.day, AddSlotFSM.start_time, EditSlotFSM.day, EditSlotFSM.start_time),
+    Command("отмена"),
+)
+@timeslots_admin_router.message(
+    StateFilter(AddSlotFSM.day, AddSlotFSM.start_time, EditSlotFSM.day, EditSlotFSM.start_time),
+    F.text.casefold() == "отмена",
+)
+async def slot_cancel(message: types.Message, state: FSMContext, session: AsyncSession):
+    current_state = await state.get_state()
+    if current_state is None:
+        return
+
+    data = await state.get_data()
+    await state.clear()
+
+    await message.answer("Ок, отменено.", reply_markup=types.ReplyKeyboardRemove())
+
+    service_id = data.get("service_id")
+    slot_id = data.get("slot_id")
+    page_num = int(data.get("p", 1) or 1)
+    mode = int(data.get("mode", 0) or 0)
+
+    if service_id and slot_id:
+        ok = await _show_slot_card(
+            message,
+            session=session,
+            service_id=int(service_id),
+            slot_id=int(slot_id),
+            page_num=page_num,
+            mode=mode,
+            notice="Редактирование отменено.",
+        )
+        if ok:
+            return
+
+    if service_id:
+        await _show_slots_list(
+            message,
+            session=session,
+            service_id=int(service_id),
+            page_num=page_num,
+            mode=mode,
+            notice="Добавление отменено.",
+        )
+        return
+
+    await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
+
 @timeslots_admin_router.message(AddSlotFSM.day, F.text)
 async def add_slot_day_step(message: types.Message, state: FSMContext):
     raw = (message.text or "").strip()
@@ -666,48 +721,7 @@ async def edit_slot_time_step(message: types.Message, state: FSMContext, session
     )
 
 
-@timeslots_admin_router.message(StateFilter("*"), Command("отмена"))
-@timeslots_admin_router.message(StateFilter("*"), F.text.casefold() == "отмена")
-async def slot_cancel(message: types.Message, state: FSMContext, session: AsyncSession):
-    current_state = await state.get_state()
-    if current_state is None:
-        return
 
-    data = await state.get_data()
-    await state.clear()
-
-    await message.answer("Ок, отменено.", reply_markup=types.ReplyKeyboardRemove())
-
-    service_id = data.get("service_id")
-    slot_id = data.get("slot_id")
-    page_num = int(data.get("p", 1) or 1)
-    mode = int(data.get("mode", 0) or 0)
-
-    if service_id and slot_id:
-        ok = await _show_slot_card(
-            message,
-            session=session,
-            service_id=int(service_id),
-            slot_id=int(slot_id),
-            page_num=page_num,
-            mode=mode,
-            notice="Редактирование отменено.",
-        )
-        if ok:
-            return
-
-    if service_id:
-        await _show_slots_list(
-            message,
-            session=session,
-            service_id=int(service_id),
-            page_num=page_num,
-            mode=mode,
-            notice="Добавление отменено.",
-        )
-        return
-
-    await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
 
 
 @timeslots_admin_router.message(Command("slot"))

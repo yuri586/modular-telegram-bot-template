@@ -33,6 +33,7 @@ from keyboards.inline import (
     kb_admin_items,
     kb_admin_sections,
 )
+from keyboards.reply import get_keyboard
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +41,11 @@ admin_cms_router = Router()
 admin_cms_router.message.filter(ChatTypeFilter(["private"]), IsAdmin())
 admin_cms_router.callback_query.filter(IsAdmin())
 
-
+FSM_CANCEL_KB = get_keyboard(
+    "Отмена",
+    placeholder="Можно отменить действие",
+    sizes=(1,),
+)
 
 
 def _cap(text: str, limit: int = 1024) -> str:
@@ -473,7 +478,7 @@ async def cms_callbacks(
         await state.set_state(AddItem.title)
 
         await call.answer()
-        await msg.answer("Введите заголовок элемента (title):", reply_markup=types.ReplyKeyboardRemove())
+        await msg.answer("Введите заголовок элемента (title):", reply_markup=FSM_CANCEL_KB)
         return
 
     # -----------------------------
@@ -508,9 +513,8 @@ async def cms_callbacks(
             "✏️ Редактирование элемента\n"
             "Введите новый title.\n"
             "Правила: '.' оставить старое, /отмена — выйти.",
-            reply_markup=types.ReplyKeyboardRemove(),
+            reply_markup=FSM_CANCEL_KB,
         )
-        return
 
     await call.answer("Неизвестное действие", show_alert=True)
 
@@ -599,7 +603,7 @@ async def banner_callbacks(
             "Введите новый description баннера.\n"
             "'.' — оставить как есть\n"
             "'-' — очистить текст",
-            reply_markup=types.ReplyKeyboardRemove(),
+            reply_markup=FSM_CANCEL_KB,
         )
         return
 
@@ -617,7 +621,7 @@ async def banner_callbacks(
             "Отправьте новое фото.\n"
             "'.' — оставить текущее\n"
             "'-' — удалить фото",
-            reply_markup=types.ReplyKeyboardRemove(),
+            reply_markup=FSM_CANCEL_KB,
         )
         return
 
@@ -626,6 +630,88 @@ async def banner_callbacks(
 # -----------------------------
 # FSM: ADD ITEM
 # -----------------------------
+
+@admin_cms_router.message(
+    StateFilter(
+        AddItem.title,
+        AddItem.body,
+        AddItem.photo,
+        AddItem.sort_order,
+        EditItem.title,
+        EditItem.body,
+        EditItem.photo,
+        EditItem.sort_order,
+        EditBanner.description,
+        EditBanner.photo,
+    ),
+    Command("отмена"),
+)
+@admin_cms_router.message(
+    StateFilter(
+        AddItem.title,
+        AddItem.body,
+        AddItem.photo,
+        AddItem.sort_order,
+        EditItem.title,
+        EditItem.body,
+        EditItem.photo,
+        EditItem.sort_order,
+        EditBanner.description,
+        EditBanner.photo,
+    ),
+    F.text.casefold() == "отмена",
+)
+async def cms_cancel(message: types.Message, state: FSMContext, session: AsyncSession):
+    current_state = await state.get_state()
+    if current_state is None:
+        return
+
+    data = await state.get_data()
+    await state.clear()
+
+    await message.answer("Ок, отменено.", reply_markup=types.ReplyKeyboardRemove())
+
+    page = data.get("page")
+    item_id = data.get("item_id")
+    section_id = data.get("section_id")
+    p = int(data.get("p", 1) or 1)
+    mode = int(data.get("mode", 0) or 0)
+
+    if page:
+        await _show_admin_banner(
+            message,
+            page=str(page),
+            session=session,
+            notice="Редактирование отменено.",
+        )
+        return
+
+    if item_id and section_id:
+        await _show_admin_item(
+            message,
+            session=session,
+            section_id=int(section_id),
+            item_id=int(item_id),
+            p=p,
+            mode=mode,
+            notice="Редактирование отменено.",
+        )
+        return
+
+    if section_id:
+        await _show_admin_items_list(
+            message,
+            session=session,
+            section_id=int(section_id),
+            p=p,
+            mode=mode,
+            notice="Добавление отменено.",
+        )
+        return
+
+    await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
+
+
 @admin_cms_router.message(AddItem.title, F.text)
 async def add_item_title(message: types.Message, state: FSMContext):
     title = (message.text or "").strip()
@@ -904,56 +990,6 @@ async def edit_banner_photo_text(
 # -----------------------------
 # FSM: CANCEL
 # -----------------------------
-@admin_cms_router.message(StateFilter("*"), Command("отмена"))
-@admin_cms_router.message(StateFilter("*"), F.text.casefold() == "отмена")
-async def cms_cancel(message: types.Message, state: FSMContext, session: AsyncSession):
-    current_state = await state.get_state()
-    if current_state is None:
-        return
 
-    data = await state.get_data()
-    await state.clear()
-
-    await message.answer("Ок, отменено.", reply_markup=types.ReplyKeyboardRemove())
-
-    page = data.get("page")
-    item_id = data.get("item_id")
-    section_id = data.get("section_id")
-    p = int(data.get("p", 1) or 1)
-    mode = int(data.get("mode", 0) or 0)
-
-    if page:
-        await _show_admin_banner(
-            message,
-            page=str(page),
-            session=session,
-            notice="Редактирование отменено.",
-        )
-        return
-
-    if item_id and section_id:
-        await _show_admin_item(
-            message,
-            session=session,
-            section_id=int(section_id),
-            item_id=int(item_id),
-            p=p,
-            mode=mode,
-            notice="Редактирование отменено.",
-        )
-        return
-
-    if section_id:
-        await _show_admin_items_list(
-            message,
-            session=session,
-            section_id=int(section_id),
-            p=p,
-            mode=mode,
-            notice="Добавление отменено.",
-        )
-        return
-
-    await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
 
 
