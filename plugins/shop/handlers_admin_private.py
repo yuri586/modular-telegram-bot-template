@@ -31,8 +31,7 @@ admin_router.message.filter(ChatTypeFilter(["private"]), IsAdmin())
 
 EDIT_RULES_TEXT = ("\n✏️  . / назад / отмена")
 
-EDIT_HINT = ''
-ADD_HINT = ''
+
 
 # ---------------- Shop-клавиатура (плагин товаров) ----------------
 
@@ -61,10 +60,6 @@ class AddProduct(StatesGroup):
         "AddProduct:photo": "Отправьте фото товара:",
     }
 
-
-def _hint(data: dict) -> str:
-    """Если edit_id есть — значит редактирование, можно пропускать шаг точкой."""
-    return EDIT_HINT if data.get("edit_id") else ADD_HINT
 
 
 
@@ -194,7 +189,7 @@ async def add_product_start(message: types.Message, state: FSMContext):
     # На всякий: очищаем старый мусор (если вдруг)
     await state.clear()
     await message.answer(
-        "Введите название товара:" + ADD_HINT,
+        "Введите название товара:",
         reply_markup=types.ReplyKeyboardRemove(),
     )
     await state.set_state(AddProduct.title)
@@ -235,8 +230,7 @@ async def back_step_handler(message: types.Message, state: FSMContext):
 
             await state.set_state(previous)
             hint = AddProduct.texts.get(previous.state, "Введите значение:")
-            data = await state.get_data()
-            await message.answer(f"Ок, вернулись назад.\n{hint}{_hint(data)}")
+            await message.answer(f"Ок, вернулись назад.\n{hint}")
             return
         previous = step
 
@@ -263,7 +257,7 @@ async def add_title(message: types.Message, state: FSMContext):
 
     await state.update_data(title=text)
     data = await state.get_data()
-    await message.answer("Введите описание товара:" + _hint(data))
+    await message.answer("Введите описание товара:")
     await state.set_state(AddProduct.description)
 
 
@@ -283,7 +277,7 @@ async def add_description(message: types.Message, state: FSMContext):
 
     await state.update_data(description=text)
     data = await state.get_data()
-    await message.answer("Введите стоимость товара:" + _hint(data))
+    await message.answer("Введите стоимость товара:")
     await state.set_state(AddProduct.price)
 
 
@@ -312,7 +306,7 @@ async def add_price(message: types.Message, state: FSMContext):
     # Храним строкой — дружит с ORM и сериализацией
     await state.update_data(price=str(price))
     data = await state.get_data()
-    await message.answer("Отправьте фото товара:" + _hint(data))
+    await message.answer("Отправьте фото товара:")
     await state.set_state(AddProduct.photo)
 
 

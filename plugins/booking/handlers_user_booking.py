@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 import re
 from datetime import date
 
@@ -39,8 +38,6 @@ from keyboards.inline import (
     kb_booking_times,
 )
 from plugins.booking.statuses import booking_status_text
-
-logger = logging.getLogger(__name__)
 
 booking_user_router = Router()
 booking_user_router.message.filter(ChatTypeFilter(["private"]))
@@ -173,16 +170,7 @@ def _booking_card_text(booking) -> str:
     )
 
 
-async def show_services_message(message: types.Message, session: AsyncSession) -> None:
-    """Для /booking и текстовых команд: просто отправляем новое сообщение."""
-    services = await orm_get_services(session, include_inactive=False)
 
-    if not services:
-        await message.answer("Пока нет доступных услуг.")
-        return
-
-    labels = ui_labels()
-    await message.answer("📅 Выберите услугу:", reply_markup=kb_booking_services(services, labels))
 
 
 async def show_services_screen(msg: types.Message, session: AsyncSession) -> None:
