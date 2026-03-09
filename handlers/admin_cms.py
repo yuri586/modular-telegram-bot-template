@@ -60,6 +60,52 @@ async def _edit_or_send(
     except TelegramBadRequest:
         await msg.answer(text, reply_markup=kb)
 
+async def _show_admin_item(
+    msg: types.Message,
+    *,
+    session: AsyncSession,
+    section_id: int,
+    item_id: int,
+    p: int = 1,
+    mode: int = 0,
+    notice: str | None = None,
+) -> None:
+    item = await orm_get_item(session, item_id)
+    if not item:
+        await msg.answer("Элемент не найден.", reply_markup=ADMIN_KB)
+        return
+
+    title = item.title or "Без названия"
+    body = item.body or ""
+    prefix = f"{notice}\n\n" if notice else ""
+    text = f"{prefix}<b>{title}</b>\n\n{body}".strip()
+
+    kb = kb_admin_item_card(
+        section_id,
+        item.id,
+        p,
+        is_active=item.is_active,
+        mode=mode,
+    )
+
+    try:
+        if item.photo:
+            await msg.answer_photo(
+                photo=item.photo,
+                caption=_cap(text),
+                reply_markup=kb,
+            )
+        else:
+            await msg.answer(
+                _cap(text),
+                reply_markup=kb,
+            )
+    except TelegramBadRequest:
+        await msg.answer(
+            _cap(text),
+            reply_markup=kb,
+        )
+
 async def _show_admin_banner(
     msg: types.Message,
     *,
@@ -643,9 +689,16 @@ async def edit_item_photo_text(message: types.Message, state: FSMContext):
 
 
 @admin_cms_router.message(EditItem.sort_order, F.text)
-async def edit_item_finish(message: types.Message, state: FSMContext, session: AsyncSession):
+async def edit_item_finish(
+    message: types.Message,
+    state: FSMContext,
+    session: AsyncSession,
+):
     data = await state.get_data()
     item_id = int(data["item_id"])
+    section_id = int(data["section_id"])
+    p = int(data.get("p", 1))
+    mode = int(data.get("mode", 0))
 
     raw = (message.text or "").strip()
     if raw == ".":
@@ -671,7 +724,16 @@ async def edit_item_finish(message: types.Message, state: FSMContext, session: A
     )
 
     await state.clear()
-    await message.answer("✅ Элемент обновлён.", reply_markup=ADMIN_KB)
+
+    await _show_admin_item(
+        message,
+        session=session,
+        section_id=section_id,
+        item_id=item_id,
+        p=p,
+        mode=mode,
+        notice="✅ Элемент обновлён.",
+    )
 
 
 # -----------------------------
