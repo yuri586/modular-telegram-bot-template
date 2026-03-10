@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.orm_query import (
     orm_add_timeslot,
+    orm_add_timeslots_bulk,
     orm_delete_timeslot,
     orm_get_active_booking_tg_ids_by_slot,
     orm_get_service,
@@ -58,6 +59,10 @@ class EditSlotFSM(StatesGroup):
     day = State()
     start_time = State()
 
+class BulkAddSlotFSM(StatesGroup):
+    day = State()
+    times = State()
+
 
 def _parse_day_text(raw: str) -> date | None:
     try:
@@ -87,6 +92,134 @@ def _old_slot_datetime_from_state(data: dict) -> datetime | None:
     except Exception:
         return None
 
+
+def _normalize_bulk_tokens(raw: str) -> list[str]:
+    normalized = (raw or "").replace(",", " ").replace("\n", " ")
+    return [token.strip() for token in normalized.split() if token.strip()]
+
+
+def _expand_range_token(token: str) -> tuple[list[time], str | None]:
+    """
+    Формат:
+    10:00-12:00/30
+    -> 10:00, 10:30, 11:00, 11:30
+    """
+    try:
+        range_part, step_part = token.split("/", 1)
+        start_s, end_s = range_part.split("-", 1)
+
+        start_t = _parse_time_text(start_s)
+        end_t = _parse_time_text(end_s)
+        step = int(step_part)
+
+        if not start_t or not end_t:
+            return [], token
+        if step <= 0:
+            return [], token
+
+        start_minutes = start_t.hour * 60 + start_t.minute
+        end_minutes = end_t.hour * 60 + end_t.minute
+
+        if end_minutes <= start_minutes:
+            return [], token
+
+        result: list[time] = []
+        current = start_minutes
+
+        while current < end_minutes:
+            hh = current // 60
+            mm = current % 60
+            result.append(time(hour=hh, minute=mm))
+            current += step
+
+            if len(result) > 200:
+                return [], token
+
+        return result, None
+    except Exception:
+        return [], token
+
+
+def _parse_bulk_times_input(raw: str) -> tuple[list[time], list[str]]:
+    tokens = _normalize_bulk_tokens(raw)
+    if not tokens:
+        return [], []
+
+    parsed: list[time] = []
+    invalid_tokens: list[str] = []
+
+    for token in tokens:
+        if "-" in token and "/" in token:
+            times_list, error_token = _expand_range_token(token)
+            if error_token:
+                invalid_tokens.append(error_token)
+            else:
+                parsed.extend(times_list)
+            continue
+
+        slot_time = _parse_time_text(token)
+        if slot_time:
+            parsed.append(slot_time)
+        else:
+            invalid_tokens.append(token)
+
+    unique_sorted = sorted(dict.fromkeys(parsed))
+    return unique_sorted, invalid_tokens
+
+
+def _fmt_times(times_list: list[time]) -> str:
+    return ", ".join(t.strftime("%H:%M") for t in times_list)
+
+
+def _bulk_day_prompt(service_title: str) -> str:
+    return (
+        f"⚡ Массовое добавление слотов для услуги: <b>{service_title}</b>\n\n"
+        "Шаг 1/2: введи дату YYYY-MM-DD\n"
+        "Пример: 2026-03-20\n"
+        "/отмена — выйти"
+    )
+
+
+def _bulk_times_prompt() -> str:
+    return (
+        "Шаг 2/2: введи времена одним сообщением.\n\n"
+        "Можно так:\n"
+        "10:00 10:30 11:00\n\n"
+        "Или так:\n"
+        "10:00-12:00/30\n\n"
+        "Или смешанно:\n"
+        "10:00-12:00/30\n"
+        "13:00\n"
+        "14:30"
+    )
+
+
+def _bulk_result_text(
+    *,
+    created_times: list[time],
+    duplicate_times: list[time],
+    past_times: list[time],
+    invalid_tokens: list[str],
+) -> str:
+    parts: list[str] = [
+        "⚡ Массовое добавление завершено.",
+        "",
+        f"Создано: {len(created_times)}",
+        f"Пропущено как дубликаты: {len(duplicate_times)}",
+        f"Пропущено как прошедшие: {len(past_times)}",
+        f"Ошибки формата: {len(invalid_tokens)}",
+    ]
+
+    if created_times:
+        parts.extend(["", f"Создано: {_fmt_times(created_times)}"])
+    if duplicate_times:
+        parts.extend(["", f"Дубликаты: {_fmt_times(duplicate_times)}"])
+    if past_times:
+        parts.extend(["", f"Прошедшие: {_fmt_times(past_times)}"])
+    if invalid_tokens:
+        parts.extend(["", f"Не разобрано: {', '.join(invalid_tokens)}"])
+
+    return "\n".join(parts)
 
 def _parse_slot_cmd(text: str) -> tuple[int, date, time] | None:
     parts = (text or "").split()
@@ -315,6 +448,31 @@ async def slots_callbacks(
             reply_markup=FSM_FORM_KB,
         )
         return
+    
+    if action == "bulk_add":
+        if not callback_data.service:
+            await call.answer("Нет service", show_alert=True)
+            return
+
+        service = await orm_get_service(session, callback_data.service)
+        if not service:
+            await call.answer("Услуга не найдена", show_alert=True)
+            return
+
+        await state.clear()
+        await state.update_data(
+            service_id=service.id,
+            mode=mode,
+            p=callback_data.p or 1,
+        )
+        await state.set_state(BulkAddSlotFSM.day)
+
+        await call.answer()
+        await msg.answer(
+            _bulk_day_prompt(service.title),
+            reply_markup=FSM_FORM_KB,
+        )
+        return
 
     if action == "open":
         if not callback_data.service or not callback_data.slot:
@@ -524,7 +682,14 @@ async def slots_callbacks(
     await call.answer("Неизвестное действие", show_alert=True)
 
 @timeslots_admin_router.message(
-    StateFilter(AddSlotFSM.day, AddSlotFSM.start_time, EditSlotFSM.day, EditSlotFSM.start_time),
+    StateFilter(
+        AddSlotFSM.day,
+        AddSlotFSM.start_time,
+        EditSlotFSM.day,
+        EditSlotFSM.start_time,
+        BulkAddSlotFSM.day,
+        BulkAddSlotFSM.times,
+    ),
     F.text.casefold() == "назад",
 )
 async def slot_back(message: types.Message, state: FSMContext, session: AsyncSession):
@@ -564,6 +729,33 @@ async def slot_back(message: types.Message, state: FSMContext, session: AsyncSes
             "Шаг 1/2: введи дату в формате YYYY-MM-DD\n"
             "Пример: 2026-03-01\n"
             "Команда /отмена — выйти из режима добавления.",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if current_state == BulkAddSlotFSM.day.state:
+        await state.clear()
+        if service_id:
+            await _show_slots_list(
+                message,
+                session=session,
+                service_id=int(service_id),
+                page_num=page_num,
+                mode=mode,
+                notice="Массовое добавление отменено.",
+            )
+            return
+        await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
+        return
+
+    if current_state == BulkAddSlotFSM.times.state:
+        await state.set_state(BulkAddSlotFSM.day)
+
+        service = await orm_get_service(session, int(service_id)) if service_id else None
+        service_title = service.title if service else f"#{service_id}"
+
+        await message.answer(
+            _bulk_day_prompt(service_title),
             reply_markup=FSM_FORM_KB,
         )
         return
@@ -625,11 +817,25 @@ async def slot_back(message: types.Message, state: FSMContext, session: AsyncSes
         return
 
 @timeslots_admin_router.message(
-    StateFilter(AddSlotFSM.day, AddSlotFSM.start_time, EditSlotFSM.day, EditSlotFSM.start_time),
+    StateFilter(
+        AddSlotFSM.day,
+        AddSlotFSM.start_time,
+        EditSlotFSM.day,
+        EditSlotFSM.start_time,
+        BulkAddSlotFSM.day,
+        BulkAddSlotFSM.times,
+    ),
     Command("отмена"),
 )
 @timeslots_admin_router.message(
-    StateFilter(AddSlotFSM.day, AddSlotFSM.start_time, EditSlotFSM.day, EditSlotFSM.start_time),
+    StateFilter(
+        AddSlotFSM.day,
+        AddSlotFSM.start_time,
+        EditSlotFSM.day,
+        EditSlotFSM.start_time,
+        BulkAddSlotFSM.day,
+        BulkAddSlotFSM.times,
+    ),
     F.text.casefold() == "отмена",
 )
 async def slot_cancel(message: types.Message, state: FSMContext, session: AsyncSession):
@@ -661,13 +867,17 @@ async def slot_cancel(message: types.Message, state: FSMContext, session: AsyncS
             return
 
     if service_id:
+        notice = "Добавление отменено."
+        if current_state in {BulkAddSlotFSM.day.state, BulkAddSlotFSM.times.state}:
+            notice = "Массовое добавление отменено."
+
         await _show_slots_list(
             message,
             session=session,
             service_id=int(service_id),
             page_num=page_num,
             mode=mode,
-            notice="Добавление отменено.",
+            notice=notice,
         )
         return
 
@@ -731,6 +941,96 @@ async def add_slot_time_step(message: types.Message, state: FSMContext, session:
         mode=mode,
     )
 
+
+
+@timeslots_admin_router.message(BulkAddSlotFSM.day, F.text)
+async def bulk_add_slot_day_step(message: types.Message, state: FSMContext):
+    raw = (message.text or "").strip()
+    day = _parse_day_text(raw)
+    if not day:
+        await message.answer(
+            "Неверная дата. Формат: YYYY-MM-DD. Пример: 2026-03-20",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if day < date.today():
+        await message.answer(
+            "Нельзя создать слоты в прошлом. Введи актуальную дату.",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    await state.update_data(day=day.isoformat())
+    await state.set_state(BulkAddSlotFSM.times)
+    await message.answer(
+        _bulk_times_prompt(),
+        reply_markup=FSM_FORM_KB,
+    )
+
+@timeslots_admin_router.message(BulkAddSlotFSM.times, F.text)
+async def bulk_add_slot_times_step(
+    message: types.Message,
+    state: FSMContext,
+    session: AsyncSession,
+):
+    raw = (message.text or "").strip()
+    times_list, invalid_tokens = _parse_bulk_times_input(raw)
+
+    if not times_list:
+        invalid_part = ""
+        if invalid_tokens:
+            invalid_part = f"\n\nНе разобрано: {', '.join(invalid_tokens)}"
+
+        await message.answer(
+            "Не удалось разобрать ни одного корректного времени."
+            "\nИспользуй формат вроде:\n"
+            "10:00 10:30 11:00\n"
+            "или\n"
+            "10:00-12:00/30"
+            f"{invalid_part}",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    data = await state.get_data()
+    service_id = int(data["service_id"])
+    day = date.fromisoformat(str(data["day"]))
+    page_num = int(data.get("p", 1) or 1)
+    mode = int(data.get("mode", 0) or 0)
+
+    try:
+        created_times, duplicate_times, past_times = await orm_add_timeslots_bulk(
+            session,
+            service_id=service_id,
+            day=day,
+            times=times_list,
+        )
+    except Exception as e:
+        logger.warning("Bulk add slots failed: %s", e)
+        await message.answer(
+            "Не удалось массово добавить слоты.",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    await state.clear()
+
+    summary = _bulk_result_text(
+        created_times=created_times,
+        duplicate_times=duplicate_times,
+        past_times=past_times,
+        invalid_tokens=invalid_tokens,
+    )
+
+    await _show_slots_list(
+        message,
+        session=session,
+        service_id=service_id,
+        page_num=page_num,
+        mode=mode,
+        notice=summary,
+    )
 
 @timeslots_admin_router.message(EditSlotFSM.day, F.text)
 async def edit_slot_day_step(message: types.Message, state: FSMContext):

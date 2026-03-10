@@ -761,6 +761,79 @@ async def orm_add_timeslot(
     await session.refresh(obj)
     return obj
 
+async def orm_add_timeslots_bulk(
+    session: AsyncSession,
+    *,
+    service_id: int,
+    day: date,
+    times: list[time],
+) -> tuple[list[time], list[time], list[time]]:
+    """
+    Массово создаёт слоты на один день.
+
+    Возвращает:
+    - created_times: что реально создали
+    - duplicate_times: что уже существовало
+    - past_times: что было отброшено как прошлое время (только для today)
+    """
+    if not times:
+        return [], [], []
+
+    unique_times = list(dict.fromkeys(times))
+    created_times: list[time] = []
+    duplicate_times: list[time] = []
+    past_times: list[time] = []
+
+    now = datetime.now()
+
+    filtered_times: list[time] = []
+    for slot_time in unique_times:
+        if day == date.today() and datetime.combine(day, slot_time) < now:
+            past_times.append(slot_time)
+            continue
+        filtered_times.append(slot_time)
+
+    if not filtered_times:
+        return [], [], sorted(past_times)
+
+    existing_stmt = select(TimeSlot.start_time).where(
+        TimeSlot.service_id == service_id,
+        TimeSlot.day == day,
+    )
+    existing_res = await session.execute(existing_stmt)
+    existing_times = set(existing_res.scalars().all())
+
+    new_times: list[time] = []
+    for slot_time in filtered_times:
+        if slot_time in existing_times:
+            duplicate_times.append(slot_time)
+        else:
+            new_times.append(slot_time)
+
+    if not new_times:
+        return [], sorted(duplicate_times), sorted(past_times)
+
+    session.add_all(
+        [
+            TimeSlot(
+                service_id=service_id,
+                day=day,
+                start_time=slot_time,
+                is_active=True,
+                is_booked=False,
+            )
+            for slot_time in new_times
+        ]
+    )
+
+    try:
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        raise
+
+    created_times = list(new_times)
+    return sorted(created_times), sorted(duplicate_times), sorted(past_times)
 
 async def orm_get_timeslots_days(
     session: AsyncSession,
