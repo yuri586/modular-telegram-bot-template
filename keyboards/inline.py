@@ -171,7 +171,7 @@ def kb_admin_services_for_slots(services: list[Service]) -> types.InlineKeyboard
 def kb_admin_timeslots(service_id: int, page: Page[TimeSlot], *, mode: int) -> types.InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
 
-    mode_text = {0: "✅ Свободные", 1: "🚫 Занятые", 2: "📦 Все"}.get(mode, "✅ Свободные")
+    mode_text = {0: "✅ Актуальные", 1: "🚫 Занятые", 2: "📦 Все"}.get(mode, "✅ Актуальные")
     kb.row(
         InlineKeyboardButton(
             text=f"Режим: {mode_text}",
