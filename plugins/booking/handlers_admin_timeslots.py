@@ -42,10 +42,11 @@ timeslots_admin_router = Router()
 timeslots_admin_router.message.filter(ChatTypeFilter(["private"]), IsAdmin())
 timeslots_admin_router.callback_query.filter(IsAdmin())
 
-FSM_CANCEL_KB = get_keyboard(
+FSM_FORM_KB = get_keyboard(
+    "Назад",
     "Отмена",
-    placeholder="Можно отменить действие",
-    sizes=(1,),
+    placeholder="Можно вернуться или отменить",
+    sizes=(2,),
 )
 
 class AddSlotFSM(StatesGroup):
@@ -311,7 +312,7 @@ async def slots_callbacks(
             "Шаг 1/2: введи дату в формате YYYY-MM-DD\n"
             "Пример: 2026-03-01\n"
             "Команда /отмена — выйти из режима добавления.",
-            reply_markup=FSM_CANCEL_KB,
+            reply_markup=FSM_FORM_KB,
         )
         return
 
@@ -371,7 +372,7 @@ async def slots_callbacks(
             f"Текущие: {slot.day.isoformat()} {slot.start_time.strftime('%H:%M')}\n\n"
             "Шаг 1/2: введи новую дату YYYY-MM-DD.\n"
             f"{hint}",
-            reply_markup=FSM_CANCEL_KB,
+            reply_markup=FSM_FORM_KB,
         )
         return
 
@@ -522,6 +523,106 @@ async def slots_callbacks(
 
     await call.answer("Неизвестное действие", show_alert=True)
 
+@timeslots_admin_router.message(
+    StateFilter(AddSlotFSM.day, AddSlotFSM.start_time, EditSlotFSM.day, EditSlotFSM.start_time),
+    F.text.casefold() == "назад",
+)
+async def slot_back(message: types.Message, state: FSMContext, session: AsyncSession):
+    current_state = await state.get_state()
+    if current_state is None:
+        return
+
+    data = await state.get_data()
+    service_id = data.get("service_id")
+    slot_id = data.get("slot_id")
+    page_num = int(data.get("p", 1) or 1)
+    mode = int(data.get("mode", 0) or 0)
+
+    if current_state == AddSlotFSM.day.state:
+        await state.clear()
+        if service_id:
+            await _show_slots_list(
+                message,
+                session=session,
+                service_id=int(service_id),
+                page_num=page_num,
+                mode=mode,
+                notice="Добавление отменено.",
+            )
+            return
+        await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
+        return
+
+    if current_state == AddSlotFSM.start_time.state:
+        await state.set_state(AddSlotFSM.day)
+
+        service = await orm_get_service(session, int(service_id)) if service_id else None
+        service_title = service.title if service else f"#{service_id}"
+
+        await message.answer(
+            f"➕ Добавление слота для услуги: <b>{service_title}</b>\n\n"
+            "Шаг 1/2: введи дату в формате YYYY-MM-DD\n"
+            "Пример: 2026-03-01\n"
+            "Команда /отмена — выйти из режима добавления.",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if current_state == EditSlotFSM.day.state:
+        await state.clear()
+
+        if service_id and slot_id:
+            ok = await _show_slot_card(
+                message,
+                session=session,
+                service_id=int(service_id),
+                slot_id=int(slot_id),
+                page_num=page_num,
+                mode=mode,
+                notice="Редактирование отменено.",
+            )
+            if ok:
+                return
+
+        if service_id:
+            await _show_slots_list(
+                message,
+                session=session,
+                service_id=int(service_id),
+                page_num=page_num,
+                mode=mode,
+                notice="Редактирование отменено.",
+            )
+            return
+
+        await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
+        return
+
+    if current_state == EditSlotFSM.start_time.state:
+        await state.set_state(EditSlotFSM.day)
+
+        service = await orm_get_service(session, int(service_id)) if service_id else None
+        service_title = service.title if service else f"#{service_id}"
+
+        old_day = str(data.get("old_day", ""))
+        old_time = str(data.get("old_time", ""))
+        old_dt = _old_slot_datetime_from_state(data)
+        old_is_past = old_dt is not None and old_dt < datetime.now()
+
+        hint = (
+            "/отмена — выйти."
+            if old_is_past
+            else "'.' — оставить старую дату, /отмена — выйти."
+        )
+
+        await message.answer(
+            f"✏️ Редактирование слота ({service_title})\n"
+            f"Текущие: {old_day} {old_time}\n\n"
+            "Шаг 1/2: введи новую дату YYYY-MM-DD.\n"
+            f"{hint}",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
 
 @timeslots_admin_router.message(
     StateFilter(AddSlotFSM.day, AddSlotFSM.start_time, EditSlotFSM.day, EditSlotFSM.start_time),
@@ -577,22 +678,25 @@ async def add_slot_day_step(message: types.Message, state: FSMContext):
     raw = (message.text or "").strip()
     day = _parse_day_text(raw)
     if not day:
-        await message.answer("Неверная дата. Формат: YYYY-MM-DD. Пример: 2026-03-01")
+        await message.answer("Неверная дата. Формат: YYYY-MM-DD. Пример: 2026-03-01", reply_markup=FSM_FORM_KB)
         return
     if day < date.today():
-        await message.answer("Нельзя создать слот в прошлом. Введи актуальную дату.")
+        await message.answer("Нельзя создать слот в прошлом. Введи актуальную дату.", reply_markup=FSM_FORM_KB)
         return
 
     await state.update_data(day=day.isoformat())
     await state.set_state(AddSlotFSM.start_time)
-    await message.answer("Шаг 2/2: введи время в формате HH:MM. Пример: 10:30")
+    await message.answer(
+        "Шаг 2/2: введи время в формате HH:MM. Пример: 10:30",
+        reply_markup=FSM_FORM_KB,
+    )
 
 
 @timeslots_admin_router.message(AddSlotFSM.start_time, F.text)
 async def add_slot_time_step(message: types.Message, state: FSMContext, session: AsyncSession):
     slot_time = _parse_time_text(message.text or "")
     if not slot_time:
-        await message.answer("Неверное время. Формат: HH:MM. Пример: 10:30")
+        await message.answer("Неверное время. Формат: HH:MM. Пример: 10:30", reply_markup=FSM_FORM_KB)
         return
 
     data = await state.get_data()
@@ -600,14 +704,14 @@ async def add_slot_time_step(message: types.Message, state: FSMContext, session:
     day = date.fromisoformat(str(data["day"]))
 
     if _slot_in_past(day, slot_time):
-        await message.answer("Слот в прошлом. Выбери другое время.")
+        await message.answer("Слот в прошлом. Выбери другое время.", reply_markup=FSM_FORM_KB)
         return
 
     try:
         await orm_add_timeslot(session, service_id=service_id, day=day, start_time=slot_time)
     except Exception as e:
         logger.warning("Add slot failed: %s", e)
-        await message.answer("Не удалось добавить слот (возможно, уже есть такой).")
+        await message.answer("Не удалось добавить слот (возможно, уже есть такой).", reply_markup=FSM_FORM_KB)
         return
 
     page_num = int(data.get("p", 1) or 1)
@@ -639,22 +743,25 @@ async def edit_slot_day_step(message: types.Message, state: FSMContext):
         if old_dt and old_dt < datetime.now():
             await message.answer(
                 "Старую дату оставить нельзя: текущий слот уже в прошлом.\n"
-                "Введи новую дату в формате YYYY-MM-DD."
+                "Введи новую дату в формате YYYY-MM-DD.", reply_markup=FSM_FORM_KB
             )
             return
         day = date.fromisoformat(str(data["old_day"]))
     else:
         day = _parse_day_text(raw)
         if not day:
-            await message.answer("Неверная дата. Формат: YYYY-MM-DD или '.'")
+            await message.answer("Неверная дата. Формат: YYYY-MM-DD или '.'", reply_markup=FSM_FORM_KB)
             return
         if day < date.today():
-            await message.answer("Нельзя поставить дату в прошлом.")
+            await message.answer("Нельзя поставить дату в прошлом.", reply_markup=FSM_FORM_KB)
             return
 
     await state.update_data(day=day.isoformat())
     await state.set_state(EditSlotFSM.start_time)
-    await message.answer("Шаг 2/2: введи время HH:MM, или '.' чтобы оставить старое.")
+    await message.answer(
+        "Шаг 2/2: введи время HH:MM, или '.' чтобы оставить старое.",
+        reply_markup=FSM_FORM_KB,
+    )
 
 
 @timeslots_admin_router.message(EditSlotFSM.start_time, F.text)
@@ -666,23 +773,23 @@ async def edit_slot_time_step(message: types.Message, state: FSMContext, session
     if raw == ".":
         slot_time = _parse_time_text(str(data["old_time"]))
         if not slot_time:
-            await message.answer("Не удалось взять старое время. Введи HH:MM.")
+            await message.answer("Не удалось взять старое время. Введи HH:MM.", reply_markup=FSM_FORM_KB)
             return
 
         if _slot_in_past(day, slot_time):
             await message.answer(
                 "Старое время оставить нельзя: итоговый слот уже в прошлом.\n"
-                "Введи новое время в формате HH:MM."
+                "Введи новое время в формате HH:MM.", reply_markup=FSM_FORM_KB
             )
             return
     else:
         slot_time = _parse_time_text(raw)
         if not slot_time:
-            await message.answer("Неверное время. Формат: HH:MM или '.'")
+            await message.answer("Неверное время. Формат: HH:MM или '.'", reply_markup=FSM_FORM_KB)
             return
 
         if _slot_in_past(day, slot_time):
-            await message.answer("Слот в прошлом. Выбери другое время.")
+            await message.answer("Слот в прошлом. Выбери другое время.", reply_markup=FSM_FORM_KB)
             return
 
     slot_id = int(data["slot_id"])
@@ -699,11 +806,11 @@ async def edit_slot_time_step(message: types.Message, state: FSMContext, session
         )
     except Exception as e:
         logger.warning("Update slot failed: %s", e)
-        await message.answer("Не удалось обновить слот (возможно, уже есть такой).")
+        await message.answer("Не удалось обновить слот (возможно, уже есть такой).", reply_markup=FSM_FORM_KB)
         return
 
     if not updated:
-        await message.answer("Слот не найден.")
+        await message.answer("Слот не найден.", reply_markup=FSM_FORM_KB)
         return
 
     
