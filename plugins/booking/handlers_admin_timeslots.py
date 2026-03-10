@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 from aiogram import Bot, F, Router, types
 from aiogram.exceptions import TelegramBadRequest
@@ -61,6 +61,12 @@ class EditSlotFSM(StatesGroup):
 
 class BulkAddSlotFSM(StatesGroup):
     day = State()
+    times = State()
+
+class BulkRangeSlotFSM(StatesGroup):
+    start_day = State()
+    end_day = State()
+    weekdays = State()
     times = State()
 
 
@@ -165,6 +171,53 @@ def _parse_bulk_times_input(raw: str) -> tuple[list[time], list[str]]:
 
     unique_sorted = sorted(dict.fromkeys(parsed))
     return unique_sorted, invalid_tokens
+
+WEEKDAY_MAP = {
+    "пн": 0,
+    "вт": 1,
+    "ср": 2,
+    "чт": 3,
+    "пт": 4,
+    "сб": 5,
+    "вс": 6,
+    "вск": 6,
+}
+
+def _parse_weekdays(raw: str) -> list[int] | None:
+    text = raw.lower().replace(",", " ")
+    tokens = [t for t in text.split() if t]
+
+    if not tokens:
+        return None
+
+    if "будни" in tokens:
+        return [0,1,2,3,4]
+
+    if "выходные" in tokens:
+        return [5,6]
+
+    if "все" in tokens:
+        return list(range(7))
+
+    result = []
+    for t in tokens:
+        if t not in WEEKDAY_MAP:
+            return None
+        result.append(WEEKDAY_MAP[t])
+
+    return sorted(set(result))
+
+def _generate_days(start: date, end: date, weekdays: list[int]) -> list[date]:
+    result = []
+
+    cur = start
+    while cur <= end:
+        if cur.weekday() in weekdays:
+            result.append(cur)
+        cur += timedelta(days=1)
+
+    return result
+
 
 
 def _fmt_times(times_list: list[time]) -> str:
@@ -354,6 +407,282 @@ async def _notify_users_about_slot_cleanup(
         except Exception as e:
             logger.warning("Slot cleanup notify failed for %s: %s", tg_id, e)
 
+@timeslots_admin_router.message(
+    StateFilter(
+        AddSlotFSM.day,
+        AddSlotFSM.start_time,
+        EditSlotFSM.day,
+        EditSlotFSM.start_time,
+        BulkAddSlotFSM.day,
+        BulkAddSlotFSM.times,
+        BulkRangeSlotFSM.start_day,
+        BulkRangeSlotFSM.end_day,
+        BulkRangeSlotFSM.weekdays,
+        BulkRangeSlotFSM.times,
+    ),
+    F.text.casefold() == "назад",
+)
+async def slot_back(message: types.Message, state: FSMContext, session: AsyncSession):
+    current_state = await state.get_state()
+    if current_state is None:
+        return
+
+    data = await state.get_data()
+    service_id = data.get("service_id")
+    slot_id = data.get("slot_id")
+    page_num = int(data.get("p", 1) or 1)
+    mode = int(data.get("mode", 0) or 0)
+
+    if current_state == AddSlotFSM.day.state:
+        await state.clear()
+        if service_id:
+            await _show_slots_list(
+                message,
+                session=session,
+                service_id=int(service_id),
+                page_num=page_num,
+                mode=mode,
+                notice="Добавление отменено.",
+            )
+            return
+        await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
+        return
+
+    if current_state == AddSlotFSM.start_time.state:
+        await state.set_state(AddSlotFSM.day)
+
+        service = await orm_get_service(session, int(service_id)) if service_id else None
+        service_title = service.title if service else f"#{service_id}"
+
+        await message.answer(
+            f"➕ Добавление слота для услуги: <b>{service_title}</b>\n\n"
+            "Шаг 1/2: введи дату в формате YYYY-MM-DD\n"
+            "Пример: 2026-03-01\n"
+            "Команда /отмена — выйти из режима добавления.",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if current_state == BulkAddSlotFSM.day.state:
+        await state.clear()
+        if service_id:
+            await _show_slots_list(
+                message,
+                session=session,
+                service_id=int(service_id),
+                page_num=page_num,
+                mode=mode,
+                notice="Массовое добавление отменено.",
+            )
+            return
+        await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
+        return
+
+    if current_state == BulkAddSlotFSM.times.state:
+        await state.set_state(BulkAddSlotFSM.day)
+
+        service = await orm_get_service(session, int(service_id)) if service_id else None
+        service_title = service.title if service else f"#{service_id}"
+
+        await message.answer(
+            _bulk_day_prompt(service_title),
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if current_state == BulkRangeSlotFSM.start_day.state:
+        await state.clear()
+        if service_id:
+            await _show_slots_list(
+                message,
+                session=session,
+                service_id=int(service_id),
+                page_num=page_num,
+                mode=mode,
+                notice="Создание по периоду отменено.",
+            )
+            return
+        await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
+        return
+
+    if current_state == BulkRangeSlotFSM.end_day.state:
+        await state.set_state(BulkRangeSlotFSM.start_day)
+
+        service = await orm_get_service(session, int(service_id)) if service_id else None
+        service_title = service.title if service else f"#{service_id}"
+
+        await message.answer(
+            f"🗓️ Создание расписания для услуги <b>{service_title}</b>\n\n"
+            "Шаг 1/4\n"
+            "Введи дату начала (YYYY-MM-DD)",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if current_state == BulkRangeSlotFSM.weekdays.state:
+        await state.set_state(BulkRangeSlotFSM.end_day)
+
+        await message.answer(
+            "Шаг 2/4\n"
+            "Введи дату конца (YYYY-MM-DD)",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if current_state == BulkRangeSlotFSM.times.state:
+        await state.set_state(BulkRangeSlotFSM.weekdays)
+
+        await message.answer(
+            "Шаг 3/4\n"
+            "Введи дни недели\n\n"
+            "Пример:\n"
+            "пн ср пт\n"
+            "или\n"
+            "будни",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if current_state == EditSlotFSM.day.state:
+        await state.clear()
+
+        if service_id and slot_id:
+            ok = await _show_slot_card(
+                message,
+                session=session,
+                service_id=int(service_id),
+                slot_id=int(slot_id),
+                page_num=page_num,
+                mode=mode,
+                notice="Редактирование отменено.",
+            )
+            if ok:
+                return
+
+        if service_id:
+            await _show_slots_list(
+                message,
+                session=session,
+                service_id=int(service_id),
+                page_num=page_num,
+                mode=mode,
+                notice="Редактирование отменено.",
+            )
+            return
+
+        await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
+        return
+
+    if current_state == EditSlotFSM.start_time.state:
+        await state.set_state(EditSlotFSM.day)
+
+        service = await orm_get_service(session, int(service_id)) if service_id else None
+        service_title = service.title if service else f"#{service_id}"
+
+        old_day = str(data.get("old_day", ""))
+        old_time = str(data.get("old_time", ""))
+        old_dt = _old_slot_datetime_from_state(data)
+        old_is_past = old_dt is not None and old_dt < datetime.now()
+
+        hint = (
+            "/отмена — выйти."
+            if old_is_past
+            else "'.' — оставить старую дату, /отмена — выйти."
+        )
+
+        await message.answer(
+            f"✏️ Редактирование слота ({service_title})\n"
+            f"Текущие: {old_day} {old_time}\n\n"
+            "Шаг 1/2: введи новую дату YYYY-MM-DD.\n"
+            f"{hint}",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+@timeslots_admin_router.message(
+    StateFilter(
+        AddSlotFSM.day,
+        AddSlotFSM.start_time,
+        EditSlotFSM.day,
+        EditSlotFSM.start_time,
+        BulkAddSlotFSM.day,
+        BulkAddSlotFSM.times,
+        BulkRangeSlotFSM.start_day,
+        BulkRangeSlotFSM.end_day,
+        BulkRangeSlotFSM.weekdays,
+        BulkRangeSlotFSM.times,
+    ),
+    Command("отмена"),
+)
+
+@timeslots_admin_router.message(
+    StateFilter(
+        AddSlotFSM.day,
+        AddSlotFSM.start_time,
+        EditSlotFSM.day,
+        EditSlotFSM.start_time,
+        BulkAddSlotFSM.day,
+        BulkAddSlotFSM.times,
+        BulkRangeSlotFSM.start_day,
+        BulkRangeSlotFSM.end_day,
+        BulkRangeSlotFSM.weekdays,
+        BulkRangeSlotFSM.times,
+    ),
+    F.text.casefold() == "отмена",
+)
+async def slot_cancel(message: types.Message, state: FSMContext, session: AsyncSession):
+    current_state = await state.get_state()
+    if current_state is None:
+        return
+
+    data = await state.get_data()
+    await state.clear()
+
+    await message.answer("Ок, отменено.", reply_markup=types.ReplyKeyboardRemove())
+
+    service_id = data.get("service_id")
+    slot_id = data.get("slot_id")
+    page_num = int(data.get("p", 1) or 1)
+    mode = int(data.get("mode", 0) or 0)
+
+    if service_id and slot_id:
+        ok = await _show_slot_card(
+            message,
+            session=session,
+            service_id=int(service_id),
+            slot_id=int(slot_id),
+            page_num=page_num,
+            mode=mode,
+            notice="Редактирование отменено.",
+        )
+        if ok:
+            return
+
+    if service_id:
+        notice = "Добавление отменено."
+
+        if current_state in {BulkAddSlotFSM.day.state, BulkAddSlotFSM.times.state}:
+            notice = "Массовое добавление отменено."
+
+        if current_state in {
+            BulkRangeSlotFSM.start_day.state,
+            BulkRangeSlotFSM.end_day.state,
+            BulkRangeSlotFSM.weekdays.state,
+            BulkRangeSlotFSM.times.state,
+        }:
+            notice = "Создание по периоду отменено."
+
+        await _show_slots_list(
+            message,
+            session=session,
+            service_id=int(service_id),
+            page_num=page_num,
+            mode=mode,
+            notice=notice,
+        )
+        return
+
+    await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
 
 @timeslots_admin_router.message(F.text == "Слоты")
 async def slots_entry(message: types.Message, session: AsyncSession):
@@ -472,6 +801,37 @@ async def slots_callbacks(
             _bulk_day_prompt(service.title),
             reply_markup=FSM_FORM_KB,
         )
+        return
+        
+    if action == "bulk_range":
+        if not callback_data.service:
+            await call.answer("Нет service", show_alert=True)
+            return
+
+        service = await orm_get_service(session, callback_data.service)
+        if not service:
+            await call.answer("Услуга не найдена", show_alert=True)
+            return
+
+        await state.clear()
+
+        await state.update_data(
+            service_id=service.id,
+            mode=mode,
+            p=callback_data.p or 1,
+        )
+
+        await state.set_state(BulkRangeSlotFSM.start_day)
+
+        await call.answer()
+
+        await msg.answer(
+            f"🗓️ Создание расписания для услуги <b>{service.title}</b>\n\n"
+            "Шаг 1/4\n"
+            "Введи дату начала (YYYY-MM-DD)",
+            reply_markup=FSM_FORM_KB,
+        )
+
         return
 
     if action == "open":
@@ -681,207 +1041,203 @@ async def slots_callbacks(
 
     await call.answer("Неизвестное действие", show_alert=True)
 
-@timeslots_admin_router.message(
-    StateFilter(
-        AddSlotFSM.day,
-        AddSlotFSM.start_time,
-        EditSlotFSM.day,
-        EditSlotFSM.start_time,
-        BulkAddSlotFSM.day,
-        BulkAddSlotFSM.times,
-    ),
-    F.text.casefold() == "назад",
-)
-async def slot_back(message: types.Message, state: FSMContext, session: AsyncSession):
-    current_state = await state.get_state()
-    if current_state is None:
+@timeslots_admin_router.message(BulkRangeSlotFSM.start_day, F.text)
+async def bulk_range_start(message: types.Message, state: FSMContext):
+
+    start = _parse_day_text(message.text or "")
+    if not start:
+        await message.answer(
+            "Неверная дата.\n\n"
+            "Шаг 1/4\n"
+            "Введи дату начала (YYYY-MM-DD)",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if start < date.today():
+        await message.answer(
+            "Дата начала не может быть в прошлом.\n\n"
+            "Шаг 1/4\n"
+            "Введи дату начала (YYYY-MM-DD)",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    await state.update_data(start_day=start.isoformat())
+    await state.set_state(BulkRangeSlotFSM.end_day)
+
+    await message.answer(
+        "Шаг 2/4\n"
+        "Введи дату конца (YYYY-MM-DD)",
+        reply_markup=FSM_FORM_KB,
+    )
+
+@timeslots_admin_router.message(BulkRangeSlotFSM.end_day, F.text)
+async def bulk_range_end(message: types.Message, state: FSMContext):
+
+    end = _parse_day_text(message.text or "")
+    if not end:
+        await message.answer(
+            "Неверная дата.\n\n"
+            "Шаг 2/4\n"
+            "Введи дату конца (YYYY-MM-DD)",
+            reply_markup=FSM_FORM_KB,
+        )
         return
 
     data = await state.get_data()
-    service_id = data.get("service_id")
-    slot_id = data.get("slot_id")
+    start = date.fromisoformat(data["start_day"])
+
+    if end < start:
+        await message.answer(
+            "Дата конца раньше даты начала.\n\n"
+            "Шаг 2/4\n"
+            "Введи дату конца (YYYY-MM-DD)",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if (end - start).days > 90:
+        await message.answer(
+            "Максимальный диапазон 90 дней.\n\n"
+            "Шаг 2/4\n"
+            "Введи дату конца (YYYY-MM-DD)",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    await state.update_data(end_day=end.isoformat())
+    await state.set_state(BulkRangeSlotFSM.weekdays)
+
+    await message.answer(
+        "Шаг 3/4\n"
+        "Введи дни недели\n\n"
+        "Пример:\n"
+        "пн ср пт\n"
+        "или\n"
+        "будни",
+        reply_markup=FSM_FORM_KB,
+    )
+
+@timeslots_admin_router.message(BulkRangeSlotFSM.weekdays, F.text)
+async def bulk_range_weekdays(message: types.Message, state: FSMContext):
+
+    weekdays = _parse_weekdays(message.text or "")
+
+    if not weekdays:
+        await message.answer(
+            "Не удалось разобрать дни недели.\n\n"
+            "Шаг 3/4\n"
+            "Введи дни недели\n\n"
+            "Пример:\n"
+            "пн ср пт\n"
+            "или\n"
+            "будни",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    await state.update_data(weekdays=weekdays)
+    await state.set_state(BulkRangeSlotFSM.times)
+
+    await message.answer(
+        "Шаг 4/4\n"
+        "Введи времена\n\n"
+        "Пример:\n"
+        "10:00-18:00/30",
+        reply_markup=FSM_FORM_KB,
+    )
+
+
+
+@timeslots_admin_router.message(BulkRangeSlotFSM.times, F.text)
+async def bulk_range_times(
+    message: types.Message,
+    state: FSMContext,
+    session: AsyncSession,
+):
+
+    raw = (message.text or "").strip()
+
+    times_list, invalid_tokens = _parse_bulk_times_input(raw)
+
+    if not times_list:
+        await message.answer(
+            "Не удалось разобрать времена.\n\n"
+            "Шаг 4/4\n"
+            "Введи времена\n\n"
+            "Пример:\n"
+            "10:00 10:30 11:00\n"
+            "или\n"
+            "10:00-18:00/30",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    data = await state.get_data()
+
+    service_id = int(data["service_id"])
+    start = date.fromisoformat(data["start_day"])
+    end = date.fromisoformat(data["end_day"])
+    weekdays = list(data["weekdays"])
+
     page_num = int(data.get("p", 1) or 1)
     mode = int(data.get("mode", 0) or 0)
 
-    if current_state == AddSlotFSM.day.state:
-        await state.clear()
-        if service_id:
-            await _show_slots_list(
-                message,
-                session=session,
-                service_id=int(service_id),
-                page_num=page_num,
-                mode=mode,
-                notice="Добавление отменено.",
-            )
-            return
-        await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
-        return
+    days = _generate_days(start, end, weekdays)
 
-    if current_state == AddSlotFSM.start_time.state:
-        await state.set_state(AddSlotFSM.day)
-
-        service = await orm_get_service(session, int(service_id)) if service_id else None
-        service_title = service.title if service else f"#{service_id}"
-
+    if not days:
         await message.answer(
-            f"➕ Добавление слота для услуги: <b>{service_title}</b>\n\n"
-            "Шаг 1/2: введи дату в формате YYYY-MM-DD\n"
-            "Пример: 2026-03-01\n"
-            "Команда /отмена — выйти из режима добавления.",
+            "В выбранном диапазоне нет дней с такими днями недели.\n\n"
+            "Шаг 3/4\n"
+            "Введи дни недели заново.",
             reply_markup=FSM_FORM_KB,
         )
+        await state.set_state(BulkRangeSlotFSM.weekdays)
         return
 
-    if current_state == BulkAddSlotFSM.day.state:
-        await state.clear()
-        if service_id:
-            await _show_slots_list(
-                message,
-                session=session,
-                service_id=int(service_id),
-                page_num=page_num,
-                mode=mode,
-                notice="Массовое добавление отменено.",
-            )
-            return
-        await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
-        return
+    total_created = []
+    total_duplicates = []
+    total_past = []
 
-    if current_state == BulkAddSlotFSM.times.state:
-        await state.set_state(BulkAddSlotFSM.day)
+    for day in days:
 
-        service = await orm_get_service(session, int(service_id)) if service_id else None
-        service_title = service.title if service else f"#{service_id}"
-
-        await message.answer(
-            _bulk_day_prompt(service_title),
-            reply_markup=FSM_FORM_KB,
-        )
-        return
-
-    if current_state == EditSlotFSM.day.state:
-        await state.clear()
-
-        if service_id and slot_id:
-            ok = await _show_slot_card(
-                message,
-                session=session,
-                service_id=int(service_id),
-                slot_id=int(slot_id),
-                page_num=page_num,
-                mode=mode,
-                notice="Редактирование отменено.",
-            )
-            if ok:
-                return
-
-        if service_id:
-            await _show_slots_list(
-                message,
-                session=session,
-                service_id=int(service_id),
-                page_num=page_num,
-                mode=mode,
-                notice="Редактирование отменено.",
-            )
-            return
-
-        await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
-        return
-
-    if current_state == EditSlotFSM.start_time.state:
-        await state.set_state(EditSlotFSM.day)
-
-        service = await orm_get_service(session, int(service_id)) if service_id else None
-        service_title = service.title if service else f"#{service_id}"
-
-        old_day = str(data.get("old_day", ""))
-        old_time = str(data.get("old_time", ""))
-        old_dt = _old_slot_datetime_from_state(data)
-        old_is_past = old_dt is not None and old_dt < datetime.now()
-
-        hint = (
-            "/отмена — выйти."
-            if old_is_past
-            else "'.' — оставить старую дату, /отмена — выйти."
+        created, duplicates, past = await orm_add_timeslots_bulk(
+            session,
+            service_id=service_id,
+            day=day,
+            times=times_list,
         )
 
-        await message.answer(
-            f"✏️ Редактирование слота ({service_title})\n"
-            f"Текущие: {old_day} {old_time}\n\n"
-            "Шаг 1/2: введи новую дату YYYY-MM-DD.\n"
-            f"{hint}",
-            reply_markup=FSM_FORM_KB,
-        )
-        return
+        total_created.extend(created)
+        total_duplicates.extend(duplicates)
+        total_past.extend(past)
 
-@timeslots_admin_router.message(
-    StateFilter(
-        AddSlotFSM.day,
-        AddSlotFSM.start_time,
-        EditSlotFSM.day,
-        EditSlotFSM.start_time,
-        BulkAddSlotFSM.day,
-        BulkAddSlotFSM.times,
-    ),
-    Command("отмена"),
-)
-@timeslots_admin_router.message(
-    StateFilter(
-        AddSlotFSM.day,
-        AddSlotFSM.start_time,
-        EditSlotFSM.day,
-        EditSlotFSM.start_time,
-        BulkAddSlotFSM.day,
-        BulkAddSlotFSM.times,
-    ),
-    F.text.casefold() == "отмена",
-)
-async def slot_cancel(message: types.Message, state: FSMContext, session: AsyncSession):
-    current_state = await state.get_state()
-    if current_state is None:
-        return
-
-    data = await state.get_data()
     await state.clear()
 
-    await message.answer("Ок, отменено.", reply_markup=types.ReplyKeyboardRemove())
+    total_days = len(days)
+    total_candidates = total_days * len(times_list)
 
-    service_id = data.get("service_id")
-    slot_id = data.get("slot_id")
-    page_num = int(data.get("p", 1) or 1)
-    mode = int(data.get("mode", 0) or 0)
+    summary = (
+        "🗓️ Массовое создание по периоду завершено\n\n"
+        f"Дней обработано: {total_days}\n"
+        f"Кандидатов: {total_candidates}\n"
+        f"Создано: {len(total_created)}\n"
+        f"Дубликаты: {len(total_duplicates)}\n"
+        f"Прошедшие: {len(total_past)}\n"
+        f"Ошибки формата: {len(invalid_tokens)}"
+    )
 
-    if service_id and slot_id:
-        ok = await _show_slot_card(
-            message,
-            session=session,
-            service_id=int(service_id),
-            slot_id=int(slot_id),
-            page_num=page_num,
-            mode=mode,
-            notice="Редактирование отменено.",
-        )
-        if ok:
-            return
+    await _show_slots_list(
+        message,
+        session=session,
+        service_id=service_id,
+        page_num=page_num,
+        mode=mode,
+        notice=summary,
+    )
 
-    if service_id:
-        notice = "Добавление отменено."
-        if current_state in {BulkAddSlotFSM.day.state, BulkAddSlotFSM.times.state}:
-            notice = "Массовое добавление отменено."
 
-        await _show_slots_list(
-            message,
-            session=session,
-            service_id=int(service_id),
-            page_num=page_num,
-            mode=mode,
-            notice=notice,
-        )
-        return
-
-    await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
 
 @timeslots_admin_router.message(AddSlotFSM.day, F.text)
 async def add_slot_day_step(message: types.Message, state: FSMContext):
@@ -1031,6 +1387,7 @@ async def bulk_add_slot_times_step(
         mode=mode,
         notice=summary,
     )
+
 
 @timeslots_admin_router.message(EditSlotFSM.day, F.text)
 async def edit_slot_day_step(message: types.Message, state: FSMContext):
