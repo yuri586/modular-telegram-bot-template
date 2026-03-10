@@ -11,7 +11,6 @@ from sqlalchemy import select
 
 from database.models import Service, TimeSlot
 from database.orm_query import orm_add_timeslots_bulk
-
 from plugins.booking.handlers_admin_timeslots import (
     _expand_range_token,
     _generate_days,
