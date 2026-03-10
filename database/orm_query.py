@@ -725,24 +725,36 @@ async def orm_get_timeslots_page(
     service_id: int,
     page: int = 1,
     per_page: int = 10,
-    mode: int = 0,  # 0 free, 1 booked, 2 all
+    mode: int = 0,  # 0 actual free, 1 booked, 2 all
 ) -> Page[TimeSlot]:
     stmt = select(TimeSlot).where(TimeSlot.service_id == service_id)
 
+    today = date.today()
+    now_time = datetime.now().time()
+
     if mode == 0:
-        stmt = stmt.where(TimeSlot.is_active == True, TimeSlot.is_booked == False)  # noqa: E712
+        stmt = stmt.where(
+            TimeSlot.is_active == True,   # noqa: E712
+            TimeSlot.is_booked == False,  # noqa: E712
+            or_(
+                TimeSlot.day > today,
+                and_(
+                    TimeSlot.day == today,
+                    TimeSlot.start_time >= now_time,
+                ),
+            ),
+        )
     elif mode == 1:
-        stmt = stmt.where(TimeSlot.is_active == True, TimeSlot.is_booked == True)   # noqa: E712
+        stmt = stmt.where(
+            TimeSlot.is_active == True,  # noqa: E712
+            TimeSlot.is_booked == True,  # noqa: E712
+        )
     else:
         # mode == 2: all
         pass
 
     stmt = stmt.order_by(TimeSlot.day.asc(), TimeSlot.start_time.asc())
     return await paginate(session, stmt, page=page, per_page=per_page)
-
-
-
-
 
 async def orm_add_timeslot(
     session: AsyncSession,
