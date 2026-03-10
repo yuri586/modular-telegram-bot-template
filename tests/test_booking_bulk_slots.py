@@ -13,7 +13,9 @@ from database.models import Service, TimeSlot
 from database.orm_query import orm_add_timeslots_bulk
 from plugins.booking.handlers_admin_timeslots import (
     _expand_range_token,
+    _generate_days,
     _parse_bulk_times_input,
+    _parse_weekdays,
 )
 
 
@@ -188,3 +190,102 @@ async def test_orm_add_timeslots_bulk_dedups_input_times(session):
     slots = list(result.scalars().all())
 
     assert [slot.start_time for slot in slots] == [time(10, 0), time(10, 30)]
+
+def test_parse_weekdays_custom_days():
+    result = _parse_weekdays("пн ср пт")
+    assert result == [0, 2, 4]
+
+
+def test_parse_weekdays_weekdays_keyword():
+    result = _parse_weekdays("будни")
+    assert result == [0, 1, 2, 3, 4]
+
+
+def test_parse_weekdays_weekends_keyword():
+    result = _parse_weekdays("выходные")
+    assert result == [5, 6]
+
+
+def test_parse_weekdays_invalid():
+    result = _parse_weekdays("пн xyz пт")
+    assert result is None
+
+
+def test_generate_days_by_weekdays():
+    start = date(2026, 3, 1)
+    end = date(2026, 3, 10)
+    weekdays = [0, 2, 4]  # пн ср пт
+
+    result = _generate_days(start, end, weekdays)
+
+    assert result == [
+        date(2026, 3, 2),   # пн
+        date(2026, 3, 4),   # ср
+        date(2026, 3, 6),   # пт
+        date(2026, 3, 9),   # пн
+    ]
+
+
+@pytest.mark.asyncio
+async def test_range_flow_like_creation_by_weekdays(session):
+    service = Service(title="Range bulk service", description=None, price=None, is_active=True)
+    session.add(service)
+    await session.commit()
+    await session.refresh(service)
+
+    start = date(2026, 3, 1)
+    end = date(2026, 3, 10)
+    weekdays = _parse_weekdays("пн ср пт")
+    assert weekdays is not None
+    assert weekdays == [0, 2, 4]
+
+    days = _generate_days(start, end, weekdays)
+    assert days == [
+        date(2026, 3, 2),
+        date(2026, 3, 4),
+        date(2026, 3, 6),
+        date(2026, 3, 9),
+    ]
+
+    times_list = [time(10, 0), time(10, 30)]
+
+    total_created: list[tuple[date, time]] = []
+    total_duplicates: list[tuple[date, time]] = []
+    total_past: list[tuple[date, time]] = []
+
+    for day in days:
+        created_times, duplicate_times, past_times = await orm_add_timeslots_bulk(
+            session,
+            service_id=service.id,
+            day=day,
+            times=times_list,
+        )
+
+        total_created.extend((day, t) for t in created_times)
+        total_duplicates.extend((day, t) for t in duplicate_times)
+        total_past.extend((day, t) for t in past_times)
+
+    assert len(total_created) == 8
+    assert total_duplicates == []
+    assert total_past == []
+
+    result = await session.execute(
+        select(TimeSlot)
+        .where(TimeSlot.service_id == service.id)
+        .order_by(TimeSlot.day.asc(), TimeSlot.start_time.asc())
+    )
+    slots = list(result.scalars().all())
+
+    assert [(slot.day, slot.start_time) for slot in slots] == [
+        (date(2026, 3, 2), time(10, 0)),
+        (date(2026, 3, 2), time(10, 30)),
+        (date(2026, 3, 4), time(10, 0)),
+        (date(2026, 3, 4), time(10, 30)),
+        (date(2026, 3, 6), time(10, 0)),
+        (date(2026, 3, 6), time(10, 30)),
+        (date(2026, 3, 9), time(10, 0)),
+        (date(2026, 3, 9), time(10, 30)),
+    ]
+def test_parse_weekdays_supports_vsk():
+    result = _parse_weekdays("пн вск")
+    assert result == [0, 6]
