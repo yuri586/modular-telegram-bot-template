@@ -26,7 +26,6 @@ from database.orm_query import (
     orm_toggle_timeslot_active,
     orm_update_timeslot_datetime,
 )
-
 from filters.chat_types import ChatTypeFilter, IsAdmin
 from keyboards.admin_reply import ADMIN_KB
 from keyboards.inline import (
