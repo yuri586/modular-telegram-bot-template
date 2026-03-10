@@ -1,0 +1,186 @@
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
+
+import pytest
+from sqlalchemy import select
+
+from database.models import Service, TimeSlot
+from database.orm_query import orm_add_timeslots_bulk
+from plugins.booking.handlers_admin_timeslots import (
+    _expand_range_token,
+    _parse_bulk_times_input,
+)
+
+
+def test_expand_range_token_ok():
+    times_list, error = _expand_range_token("10:00-12:00/30")
+
+    assert error is None
+    assert times_list == [
+        time(10, 0),
+        time(10, 30),
+        time(11, 0),
+        time(11, 30),
+    ]
+
+
+def test_expand_range_token_invalid():
+    times_list, error = _expand_range_token("10:00-12:00/qq")
+
+    assert times_list == []
+    assert error == "10:00-12:00/qq"
+
+
+def test_parse_bulk_times_input_plain_list():
+    times_list, invalid = _parse_bulk_times_input("10:00 10:30 11:00")
+
+    assert times_list == [time(10, 0), time(10, 30), time(11, 0)]
+    assert invalid == []
+
+
+def test_parse_bulk_times_input_mixed_and_invalid():
+    raw = "10:00-11:00/30 12:00 abc 25:99"
+    times_list, invalid = _parse_bulk_times_input(raw)
+
+    assert times_list == [
+        time(10, 0),
+        time(10, 30),
+        time(12, 0),
+    ]
+    assert invalid == ["abc", "25:99"]
+
+
+def test_parse_bulk_times_input_dedup_and_sort():
+    raw = "11:00 10:30 10:00 10:30 10:00"
+    times_list, invalid = _parse_bulk_times_input(raw)
+
+    assert times_list == [
+        time(10, 0),
+        time(10, 30),
+        time(11, 0),
+    ]
+    assert invalid == []
+
+
+@pytest.mark.asyncio
+async def test_orm_add_timeslots_bulk_creates_and_skips_duplicates(session):
+    service = Service(title="Bulk test service", description=None, price=None, is_active=True)
+    session.add(service)
+    await session.commit()
+    await session.refresh(service)
+
+    existing = TimeSlot(
+        service_id=service.id,
+        day=date(2026, 3, 20),
+        start_time=time(10, 30),
+        is_active=True,
+        is_booked=False,
+    )
+    session.add(existing)
+    await session.commit()
+
+    created_times, duplicate_times, past_times = await orm_add_timeslots_bulk(
+        session,
+        service_id=service.id,
+        day=date(2026, 3, 20),
+        times=[time(10, 0), time(10, 30), time(11, 0)],
+    )
+
+    assert created_times == [time(10, 0), time(11, 0)]
+    assert duplicate_times == [time(10, 30)]
+    assert past_times == []
+
+    result = await session.execute(
+        select(TimeSlot)
+        .where(
+            TimeSlot.service_id == service.id,
+            TimeSlot.day == date(2026, 3, 20),
+        )
+        .order_by(TimeSlot.start_time.asc())
+    )
+    slots = list(result.scalars().all())
+
+    assert [slot.start_time for slot in slots] == [
+        time(10, 0),
+        time(10, 30),
+        time(11, 0),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_orm_add_timeslots_bulk_filters_past_times_for_today(session):
+    service = Service(title="Today bulk service", description=None, price=None, is_active=True)
+    session.add(service)
+    await session.commit()
+    await session.refresh(service)
+
+    now = datetime.now()
+
+    if now.hour == 23 and now.minute == 59:
+        pytest.skip("Слишком близко к полуночи для стабильного теста")
+
+    if now.hour == 0 and now.minute == 0:
+        pytest.skip("Слишком близко к полуночи для стабильного теста")
+
+    past_time = time(0, 0)
+    if now.hour == 0 and now.minute > 0:
+        past_time = time(0, 0)
+
+    future_time = time(23, 59)
+    if now.hour == 23 and now.minute >= 59:
+        pytest.skip("Нет гарантированного будущего времени в текущих сутках")
+
+    created_times, duplicate_times, past_times = await orm_add_timeslots_bulk(
+        session,
+        service_id=service.id,
+        day=date.today(),
+        times=[past_time, future_time],
+    )
+
+    assert duplicate_times == []
+    assert future_time in created_times
+    assert past_time in past_times
+
+    result = await session.execute(
+        select(TimeSlot)
+        .where(
+            TimeSlot.service_id == service.id,
+            TimeSlot.day == date.today(),
+        )
+        .order_by(TimeSlot.start_time.asc())
+    )
+    slots = list(result.scalars().all())
+
+    assert [slot.start_time for slot in slots] == [future_time]
+
+
+@pytest.mark.asyncio
+async def test_orm_add_timeslots_bulk_dedups_input_times(session):
+    service = Service(title="Dedup bulk service", description=None, price=None, is_active=True)
+    session.add(service)
+    await session.commit()
+    await session.refresh(service)
+
+    created_times, duplicate_times, past_times = await orm_add_timeslots_bulk(
+        session,
+        service_id=service.id,
+        day=date(2026, 3, 21),
+        times=[time(10, 0), time(10, 0), time(10, 30), time(10, 30)],
+    )
+
+    assert created_times == [time(10, 0), time(10, 30)]
+    assert duplicate_times == []
+    assert past_times == []
+
+    result = await session.execute(
+        select(TimeSlot)
+        .where(
+            TimeSlot.service_id == service.id,
+            TimeSlot.day == date(2026, 3, 21),
+        )
+        .order_by(TimeSlot.start_time.asc())
+    )
+    slots = list(result.scalars().all())
+
+    assert [slot.start_time for slot in slots] == [time(10, 0), time(10, 30)]
