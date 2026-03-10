@@ -19,6 +19,7 @@ from database.orm_query import (
     orm_get_service,
     orm_get_services,
     orm_get_timeslot,
+    orm_get_timeslots_for_day,
     orm_get_timeslots_page,
     orm_purge_slot_with_bookings,
     orm_release_slot_and_cancel_bookings,
@@ -68,6 +69,10 @@ class BulkRangeSlotFSM(StatesGroup):
     end_day = State()
     weekdays = State()
     times = State()
+
+class CopyDaySlotFSM(StatesGroup):
+    source_day = State()
+    target_day = State()
 
 
 def _parse_day_text(raw: str) -> date | None:
@@ -419,6 +424,8 @@ async def _notify_users_about_slot_cleanup(
         BulkRangeSlotFSM.end_day,
         BulkRangeSlotFSM.weekdays,
         BulkRangeSlotFSM.times,
+        CopyDaySlotFSM.source_day,
+        CopyDaySlotFSM.target_day,
     ),
     F.text.casefold() == "назад",
 )
@@ -515,6 +522,30 @@ async def slot_back(message: types.Message, state: FSMContext, session: AsyncSes
             f"🗓️ Создание расписания для услуги <b>{service_title}</b>\n\n"
             "Шаг 1/4\n"
             "Введи дату начала (YYYY-MM-DD)",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if current_state == CopyDaySlotFSM.source_day.state:
+        await state.clear()
+
+        if service_id:
+            await _show_slots_list(
+                message,
+                session=session,
+                service_id=int(service_id),
+                page_num=page_num,
+                mode=mode,
+                notice="Копирование дня отменено.",
+            )
+            return
+
+    if current_state == CopyDaySlotFSM.target_day.state:
+        await state.set_state(CopyDaySlotFSM.source_day)
+
+        await message.answer(
+            "Шаг 1/2\n"
+            "Введи дату-источник (YYYY-MM-DD)",
             reply_markup=FSM_FORM_KB,
         )
         return
@@ -627,6 +658,8 @@ async def slot_back(message: types.Message, state: FSMContext, session: AsyncSes
         BulkRangeSlotFSM.end_day,
         BulkRangeSlotFSM.weekdays,
         BulkRangeSlotFSM.times,
+        CopyDaySlotFSM.source_day,
+        CopyDaySlotFSM.target_day,
     ),
     F.text.casefold() == "отмена",
 )
@@ -871,6 +904,37 @@ async def slots_callbacks(
             f"🗓️ Создание расписания для услуги <b>{service.title}</b>\n\n"
             "Шаг 1/4\n"
             "Введи дату начала (YYYY-MM-DD)",
+            reply_markup=FSM_FORM_KB,
+        )
+
+        return
+    
+    if action == "copy_day":
+        if not callback_data.service:
+            await call.answer("Нет service", show_alert=True)
+            return
+
+        service = await orm_get_service(session, callback_data.service)
+        if not service:
+            await call.answer("Услуга не найдена", show_alert=True)
+            return
+
+        await state.clear()
+
+        await state.update_data(
+            service_id=service.id,
+            mode=mode,
+            p=callback_data.p or 1,
+        )
+
+        await state.set_state(CopyDaySlotFSM.source_day)
+
+        await call.answer()
+
+        await msg.answer(
+            f"📋 Копирование слотов для услуги <b>{service.title}</b>\n\n"
+            "Шаг 1/2\n"
+            "Введи дату-источник (YYYY-MM-DD)",
             reply_markup=FSM_FORM_KB,
         )
 
@@ -1190,6 +1254,109 @@ async def bulk_range_weekdays(message: types.Message, state: FSMContext):
         reply_markup=FSM_FORM_KB,
     )
 
+
+@timeslots_admin_router.message(CopyDaySlotFSM.source_day, F.text)
+async def copy_day_source_step(message: types.Message, state: FSMContext):
+
+    source = _parse_day_text(message.text or "")
+    if not source:
+        await message.answer(
+            "Неверная дата.\n\n"
+            "Шаг 1/2\n"
+            "Введи дату-источник (YYYY-MM-DD)",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    await state.update_data(source_day=source.isoformat())
+    await state.set_state(CopyDaySlotFSM.target_day)
+
+    await message.answer(
+        "Шаг 2/2\n"
+        "Введи дату-назначение (YYYY-MM-DD)",
+        reply_markup=FSM_FORM_KB,
+    )
+
+@timeslots_admin_router.message(CopyDaySlotFSM.target_day, F.text)
+async def copy_day_target_step(
+    message: types.Message,
+    state: FSMContext,
+    session: AsyncSession,
+):
+
+    target = _parse_day_text(message.text or "")
+    if not target:
+        await message.answer(
+            "Неверная дата.\n\n"
+            "Шаг 2/2\n"
+            "Введи дату-назначение (YYYY-MM-DD)",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if target < date.today():
+        await message.answer(
+            "Дата назначения не может быть в прошлом.",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    data = await state.get_data()
+
+    service_id = int(data["service_id"])
+    source_day = date.fromisoformat(data["source_day"])
+    if target == source_day:
+        await message.answer(
+            "Дата назначения должна отличаться от даты-источника.\n\n"
+            "Шаг 2/2\n"
+            "Введи дату-назначение (YYYY-MM-DD)",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+    page_num = int(data.get("p", 1) or 1)
+    mode = int(data.get("mode", 0) or 0)
+
+    slots = await orm_get_timeslots_for_day(
+        session,
+        service_id=service_id,
+        day=source_day,
+    )
+
+    if not slots:
+        await message.answer(
+            "На дате-источнике нет слотов.",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    times = [slot.start_time for slot in slots]
+
+    created, duplicates, past = await orm_add_timeslots_bulk(
+        session,
+        service_id=service_id,
+        day=target,
+        times=times,
+    )
+
+    await state.clear()
+
+    summary = (
+        "📋 Копирование дня завершено\n\n"
+        f"Источник: {source_day.isoformat()}\n"
+        f"Назначение: {target.isoformat()}\n\n"
+        f"Создано: {len(created)}\n"
+        f"Дубликаты: {len(duplicates)}\n"
+        f"Прошедшие: {len(past)}"
+    )
+
+    await _show_slots_list(
+        message,
+        session=session,
+        service_id=service_id,
+        page_num=page_num,
+        mode=mode,
+        notice=summary,
+    )
 
 
 @timeslots_admin_router.message(BulkRangeSlotFSM.times, F.text)
