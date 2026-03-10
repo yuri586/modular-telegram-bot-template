@@ -206,6 +206,27 @@ def kb_admin_timeslots(service_id: int, page: Page[TimeSlot], *, mode: int) -> t
     )
 
     kb.row(
+    InlineKeyboardButton(
+        text="⚡ Сегодня",
+        callback_data=SlotAdminCB(
+            action="add_today",
+            service=service_id,
+            p=page.page,
+            mode=mode,
+        ).pack(),
+    ),
+    InlineKeyboardButton(
+        text="⚡ Завтра",
+        callback_data=SlotAdminCB(
+            action="add_tomorrow",
+            service=service_id,
+            p=page.page,
+            mode=mode,
+        ).pack(),
+    ),
+)
+
+    kb.row(
         InlineKeyboardButton(
             text="⚡ Массово добавить",
             callback_data=SlotAdminCB(action="bulk_add", service=service_id, p=page.page, mode=mode).pack(),

@@ -778,6 +778,48 @@ async def slots_callbacks(
         )
         return
     
+    if action in {"add_today", "add_tomorrow"}:
+
+        if not callback_data.service:
+            await call.answer("Нет service", show_alert=True)
+            return
+
+        service = await orm_get_service(session, callback_data.service)
+        if not service:
+            await call.answer("Услуга не найдена", show_alert=True)
+            return
+
+        target_day = date.today()
+
+        if action == "add_tomorrow":
+            target_day = target_day + timedelta(days=1)
+
+        await state.clear()
+
+        await state.update_data(
+            service_id=service.id,
+            mode=mode,
+            p=callback_data.p or 1,
+            day=target_day.isoformat(),
+        )
+
+        await state.set_state(AddSlotFSM.start_time)
+
+        await call.answer()
+
+        await msg.answer(
+            f"➕ Добавление слота для услуги: <b>{service.title}</b>\n\n"
+            f"Дата: {target_day.isoformat()}\n\n"
+            "Введи время.\n\n"
+            "Можно так:\n"
+            "10:30\n\n"
+            "Или несколько:\n"
+            "10:00 10:30 11:00\n\n"
+            "Или диапазон:\n"
+            "10:00-12:00/30",
+            reply_markup=FSM_FORM_KB,
+        )
+    
     if action == "bulk_add":
         if not callback_data.service:
             await call.answer("Нет service", show_alert=True)
