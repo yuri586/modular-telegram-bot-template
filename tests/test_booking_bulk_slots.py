@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+os.environ.setdefault("TOKEN", "test-token")
+
 from datetime import date, datetime, time
 
 import pytest
