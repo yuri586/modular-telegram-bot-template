@@ -39,10 +39,11 @@ services_admin_router = Router()
 services_admin_router.message.filter(ChatTypeFilter(["private"]), IsAdmin())
 services_admin_router.callback_query.filter(IsAdmin())
 
-FSM_CANCEL_KB = get_keyboard(
+FSM_FORM_KB = get_keyboard(
+    "Назад",
     "Отмена",
-    placeholder="Можно отменить действие",
-    sizes=(1,),
+    placeholder="Можно вернуться или отменить",
+    sizes=(2,),
 )
 
 
@@ -360,7 +361,7 @@ async def services_callbacks(
         await state.set_state(AddService.title)
         await call.answer()
         if call.message:
-            await call.message.answer("Введите название услуги:", reply_markup=FSM_CANCEL_KB)
+            await call.message.answer("Введите название услуги:", reply_markup=FSM_FORM_KB)
         return
 
     if callback_data.action == "edit" and callback_data.service:
@@ -383,7 +384,7 @@ async def services_callbacks(
                 "✏️ Редактирование услуги\n"
                 "Введите новый title.\n"
                 "Правила: '.' оставить старое, /отмена — выйти.",
-                reply_markup=FSM_CANCEL_KB,
+                reply_markup=FSM_FORM_KB
             )
         return
 
@@ -393,6 +394,92 @@ async def services_callbacks(
 # ----------------------------
 # FSM: ADD SERVICE
 # ----------------------------
+
+
+@services_admin_router.message(
+    StateFilter(
+        AddService.title,
+        AddService.description,
+        AddService.price,
+        EditService.title,
+        EditService.description,
+        EditService.price,
+    ),
+    F.text.casefold() == "назад",
+)
+async def svc_back(message: types.Message, state: FSMContext, session: AsyncSession):
+    current_state = await state.get_state()
+    if current_state is None:
+        return
+
+    data = await state.get_data()
+    service_id = data.get("service_id")
+    show = int(data.get("show", 0) or 0)
+
+    if current_state == AddService.title.state:
+        await state.clear()
+        await _show_services_list(
+            message,
+            session,
+            show=show,
+            notice="Добавление отменено.",
+        )
+        return
+
+    if current_state == AddService.description.state:
+        await state.set_state(AddService.title)
+        await message.answer(
+            "Введите название услуги:",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if current_state == AddService.price.state:
+        await state.set_state(AddService.description)
+        await message.answer(
+            "Введите описание или '.' чтобы пропустить:",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if current_state == EditService.title.state:
+        await state.clear()
+        if service_id:
+            await _show_service_card(
+                message,
+                session,
+                service_id=int(service_id),
+                show=show,
+                notice="Редактирование отменено.",
+            )
+            return
+        await _show_services_list(
+            message,
+            session,
+            show=show,
+            notice="Редактирование отменено.",
+        )
+        return
+
+    if current_state == EditService.description.state:
+        await state.set_state(EditService.title)
+        await message.answer(
+            "✏️ Редактирование услуги\n"
+            "Введите новый title.\n"
+            "Правила: '.' оставить старое, /отмена — выйти.",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if current_state == EditService.price.state:
+        await state.set_state(EditService.description)
+        await message.answer(
+            "Введите описание или '.' чтобы оставить старое (или пусто чтобы очистить):",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+
 @services_admin_router.message(
     StateFilter(AddService.title, AddService.description, AddService.price, EditService.title, EditService.description, EditService.price),
     Command("отмена"),
@@ -436,11 +523,11 @@ async def svc_cancel(message: types.Message, state: FSMContext, session: AsyncSe
 async def add_svc_title(message: types.Message, state: FSMContext):
     title = (message.text or "").strip()
     if not title:
-        await message.answer("Название не может быть пустым.")
+        await message.answer("Название не может быть пустым.", reply_markup=FSM_FORM_KB)
         return
     await state.update_data(title=title)
     await state.set_state(AddService.description)
-    await message.answer("Введите описание или '.' чтобы пропустить:")
+    await message.answer("Введите описание или '.' чтобы пропустить:", reply_markup=FSM_FORM_KB)
 
 
 @services_admin_router.message(AddService.description, F.text)
@@ -448,7 +535,7 @@ async def add_svc_desc(message: types.Message, state: FSMContext):
     desc = (message.text or "").strip()
     await state.update_data(description=None if desc == "." else desc)
     await state.set_state(AddService.price)
-    await message.answer("Введите цену (число) или '.' чтобы без цены:")
+    await message.answer("Введите цену (число) или '.' чтобы без цены:", reply_markup=FSM_FORM_KB)
 
 
 @services_admin_router.message(AddService.price, F.text)
@@ -461,7 +548,7 @@ async def add_svc_price(message: types.Message, state: FSMContext, session: Asyn
         try:
             price = Decimal(raw.replace(",", ".").strip())
         except InvalidOperation:
-            await message.answer("Цена должна быть числом. Пример: 1500 или 1500.50, либо '.'")
+            await message.answer("Цена должна быть числом. Пример: 1500 или 1500.50, либо '.'", reply_markup=FSM_FORM_KB)
             return
 
     await orm_add_service(
@@ -489,11 +576,14 @@ async def edit_svc_title(message: types.Message, state: FSMContext):
     if text == ".":
         text = str(data.get("old_title", "")).strip()
     if not text:
-        await message.answer("Title не может быть пустым.")
+        await message.answer("Title не может быть пустым.", reply_markup=FSM_FORM_KB)
         return
     await state.update_data(title=text)
     await state.set_state(EditService.description)
-    await message.answer("Введите описание или '.' чтобы оставить старое (или пусто чтобы очистить):")
+    await message.answer(
+        "Введите описание или '.' чтобы оставить старое (или пусто чтобы очистить):",
+        reply_markup=FSM_FORM_KB,
+    )
 
 
 @services_admin_router.message(EditService.description, F.text)
@@ -504,7 +594,7 @@ async def edit_svc_desc(message: types.Message, state: FSMContext):
         text = str(data.get("old_description", ""))
     await state.update_data(description=text)
     await state.set_state(EditService.price)
-    await message.answer("Введите цену, '.' оставить старую, '-' убрать цену:")
+    await message.answer("Введите цену, '.' оставить старую, '-' убрать цену:", reply_markup=FSM_FORM_KB)
 
 
 @services_admin_router.message(EditService.price, F.text)
@@ -521,7 +611,7 @@ async def edit_svc_price(message: types.Message, state: FSMContext, session: Asy
         try:
             price = Decimal(raw.replace(",", ".").strip())
         except InvalidOperation:
-            await message.answer("Цена должна быть числом. Пример: 1500 или 1500.50, либо '.' или '-'")
+            await message.answer("Цена должна быть числом. Пример: 1500 или 1500.50, либо '.' или '-'", reply_markup=FSM_FORM_KB)
             return
 
     service_id = int(data["service_id"])
