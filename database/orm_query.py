@@ -895,6 +895,23 @@ async def orm_get_timeslots_by_day(
     res = await session.execute(stmt)
     return list(res.scalars().all())
 
+async def orm_get_timeslots_for_day(
+    session: AsyncSession,
+    *,
+    service_id: int,
+    day: date,
+) -> list[TimeSlot]:
+    stmt = (
+        select(TimeSlot)
+        .where(
+            TimeSlot.service_id == service_id,
+            TimeSlot.day == day,
+        )
+        .order_by(TimeSlot.start_time.asc())
+    )
+    res = await session.execute(stmt)
+    return list(res.scalars().all())
+
 
 async def orm_get_timeslot(session: AsyncSession, slot_id: int) -> TimeSlot | None:
     res = await session.execute(select(TimeSlot).where(TimeSlot.id == slot_id))
