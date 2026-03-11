@@ -1,199 +1,304 @@
+# Aiogram 3 Bot Template Platform
 
+Модульный шаблон Telegram-ботов на **aiogram 3** и **SQLAlchemy async**.
 
+Проект задуман не как один конкретный бот, а как **платформа**, на которой можно собирать разные типы ботов из одного кода за счёт:
 
-# Aiogram 3 Bot Template
+- общей инфраструктуры
+- подключаемых плагинов
+- демо-профилей
+- CMS внутри Telegram
 
-Шаблон Telegram-бота на `aiogram 3` с архитектурой `core + plugins`, демо-профилями из `profiles/` и миграциями через Alembic.
+Сейчас основной рабочий сценарий платформы — **бот записи на услуги**.
 
-Основной принцип проекта: схема БД управляется миграциями. Во время запуска приложение не создаёт таблицы автоматически для основной схемы.
+---
 
-## Что есть в проекте
+## Что умеет проект
 
 - `aiogram 3`
-- архитектура `core + plugins`
-- демо-профили `photographer`, `psychologist`, `tutor`
-- Alembic для миграций
-- SQLite по умолчанию для локальной разработки
+- `SQLAlchemy async`
+- миграции через `Alembic`
+- архитектура `core + plugins + profiles`
+- Telegram CMS для контента
+- демо-профили:
+  - `photographer`
+  - `psychologist`
+  - `tutor`
+- плагин записи (`booking`)
+- админка слотов:
+  - одиночное создание
+  - массовое создание
+  - генерация по диапазону и дням недели
+  - копирование слотов с одного дня на другой
 
-## Требования
+---
 
-- Python `3.11`
-- `pip`
-- SQLite для локальной разработки
+## Архитектура
 
-## Быстрый старт
+Проект строится вокруг трёх основных слоёв:
 
-### 1. Создай виртуальное окружение
+### 1. Core
 
-```bash
-python -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-```
+Инфраструктурный слой.
 
-### 2. Создай `.env`
+Сюда относятся:
 
-```bash
-cp .env.example .env
-```
+- `app.py`
+- `config.py`
+- `database/`
+- `middlewares/`
+- `common/`
 
-Минимальный набор переменных:
+Core отвечает за:
 
-```env
-TOKEN=123456:ABCDEF...
-ENV=dev
-DB_URL=sqlite+aiosqlite:///./db.sqlite3
-DEMO_PROFILE=photographer
-SEED_DEMO=1
-ENABLE_BOOKING=1
-ADMIN_IDS=123456789
-LOG_LEVEL=INFO
-```
+- запуск приложения
+- конфигурацию
+- базу данных
+- middleware
+- общие helper-функции
 
-Полный список смотри в `.env.example`.
+---
 
-### 3. Примени миграции
+### 2. Plugins
 
-```bash
-alembic upgrade head
-```
+Плагины добавляют функциональность.
 
-### 4. Проверь сборку проекта
+Текущие плагины:
 
-```bash
-python app.py --smoke
-```
+- `booking`
+- `shop`
+- `groups`
 
-Ожидаемый результат:
+Плагин может добавлять:
 
-```text
-SMOKE OK
-```
+- routers
+- команды
+- кнопки в админке
+- пользовательские сценарии
 
-### 5. Запусти бота
+---
 
-```bash
-python app.py
-```
+### 3. Profiles
 
-## Переменные окружения
+Профили задают бизнес-сценарий и внешний вид демо-бота.
 
-| Переменная | Описание | Значение По умолчанию / пример |
-| --- | --- | --- |
-| `TOKEN` | Токен Telegram-бота. Обязательная переменная. | нет |
-| `ENV` | Режим окружения: `dev` или `prod`. | `dev` |
-| `DB_URL` | SQLAlchemy URL базы данных. | `sqlite+aiosqlite:///./db.sqlite3` |
-| `DEMO_PROFILE` | Активный демо-профиль. | `photographer` |
-| `SEED_DEMO` | Заполнять БД демо-данными при старте. | `0` или `1` |
-| `ENABLE_BOOKING` | Включить плагин записи. | `1` в `.env.example` |
-| `ENABLE_SHOP` | Включить плагин магазина. | `0` |
-| `ENABLE_GROUPS` | Включить плагин групп. | `0` |
-| `ADMIN_IDS` | Список ID админов через запятую. | пусто |
-| `DEBUG_SQL` | Включить SQL-лог SQLAlchemy. | `0` |
-| `LOG_LEVEL` | Уровень логирования. | `INFO` |
-
-Для обратной совместимости также поддерживаются `ENABLE_PLUGIN_SHOP` и `ENABLE_PLUGIN_GROUPS`.
-
-## Демо-профили
-
-Профиль выбирается через `DEMO_PROFILE`.
-
-Доступные значения:
+Текущие профили:
 
 - `photographer`
 - `psychologist`
 - `tutor`
 
-Если `SEED_DEMO=1`, при старте приложения выполняется заполнение БД данными выбранного профиля.
+Профиль определяет:
 
-### Быстрый запуск демо-профиля
+- тексты
+- UI labels
+- demo content
+- seed-данные
 
-#### Photographer
+---
 
-```bash
+## Главная формула проекта
+
+Бот собирается так:
+
+```text
+PROFILE + ENABLED PLUGINS
+
+Примеры:
+
+Photographer
+DEMO_PROFILE=photographer
+ENABLE_BOOKING=1
+Psychologist
+DEMO_PROFILE=psychologist
+ENABLE_BOOKING=1
+Tutor
+DEMO_PROFILE=tutor
+ENABLE_BOOKING=1
+Требования
+
+Python 3.11
+
+pip
+
+SQLite — для локальной разработки
+
+Быстрый старт
+1. Создай виртуальное окружение
+python -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+2. Создай .env
+
+Если в репозитории есть .env.example, можно взять его за основу:
+
+cp .env.example .env
+
+Минимальный набор переменных:
+
+TOKEN=123456:ABCDEF...
+ENV=dev
+DB_URL=sqlite+aiosqlite:///./db.sqlite3
+
+DEMO_PROFILE=photographer
+SEED_DEMO=1
+
+ENABLE_BOOKING=1
+ENABLE_SHOP=0
+ENABLE_GROUPS=0
+
+ADMIN_IDS=123456789
+DEBUG_SQL=0
+LOG_LEVEL=INFO
+3. Примени миграции
+alembic upgrade head
+4. Проверь smoke-сборку
+python app.py --smoke
+
+Ожидаемый результат:
+
+SMOKE OK
+5. Запусти бота
+python app.py
+Переменные окружения
+Переменная	Назначение	Пример / значение
+TOKEN	Токен Telegram-бота	123456:ABCDEF...
+ENV	Режим окружения	dev
+DB_URL	URL базы данных SQLAlchemy	sqlite+aiosqlite:///./db.sqlite3
+DEMO_PROFILE	Активный демо-профиль	photographer
+SEED_DEMO	Заполнять БД демо-данными при старте	0 или 1
+ENABLE_BOOKING	Включить плагин записи	1
+ENABLE_SHOP	Включить плагин магазина	0
+ENABLE_GROUPS	Включить плагин групп	0
+ADMIN_IDS	Telegram ID админов через запятую	123456789
+DEBUG_SQL	Включить SQL-лог	0
+LOG_LEVEL	Уровень логирования	INFO
+Демо-профили
+
+Профиль выбирается через DEMO_PROFILE.
+
+Поддерживаемые значения:
+
+photographer
+
+psychologist
+
+tutor
+
+Если SEED_DEMO=1, при старте приложение заполняет БД демо-данными выбранного профиля.
+
+Быстрый запуск photographer
 rm -f db.sqlite3
 alembic upgrade head
 SEED_DEMO=1 DEMO_PROFILE=photographer DEBUG_SQL=0 python app.py
-```
-
-#### Psychologist
-
-```bash
+Быстрый запуск psychologist
 rm -f db.sqlite3
 alembic upgrade head
 SEED_DEMO=1 DEMO_PROFILE=psychologist DEBUG_SQL=0 python app.py
-```
-
-#### Tutor
-
-```bash
+Быстрый запуск tutor
 rm -f db.sqlite3
 alembic upgrade head
 SEED_DEMO=1 DEMO_PROFILE=tutor DEBUG_SQL=0 python app.py
-```
+Миграции
 
-## Миграции
+Источник правды по схеме БД — Alembic.
 
-Основной источник правды по схеме БД: Alembic.
+Применить миграции:
 
-Применить все миграции:
-
-```bash
 alembic upgrade head
-```
 
 Если изменились модели:
 
-```bash
 alembic revision --autogenerate -m "describe change"
 alembic upgrade head
-```
 
-Если видишь ошибку `no such table`, сначала проверь, что миграции были применены.
+Если видишь ошибку вроде no such table, сначала проверь, что миграции были применены.
 
-## Плагины
+Плагины
 
-Флаги включения:
+Флаги включения плагинов:
 
-- `ENABLE_BOOKING=1`
-- `ENABLE_SHOP=0`
-- `ENABLE_GROUPS=0`
+ENABLE_BOOKING=1
+ENABLE_SHOP=0
+ENABLE_GROUPS=0
 
-Если `ENABLE_BOOKING=0`, кнопки записи на главной не отображаются.
+Если ENABLE_BOOKING=0, сценарии записи и связанные кнопки не будут активны.
 
-## Полезные команды
+Структура проекта
+app.py
+config.py
+
+common/
+database/
+docs/
+filters/
+handlers/
+keyboards/
+middlewares/
+plugins/
+profiles/
+tests/
+utils/
+
+Ключевые директории:
+
+plugins/ — функциональные модули
+
+profiles/ — демо-профили
+
+database/ — модели и ORM
+
+handlers/ — базовые обработчики
+
+docs/ — документация по проекту
+
+tests/ — тесты
+
+Полезные команды
+
+Проверка кода:
+
+ruff check .
+python -m compileall -q .
+pytest -q
+
+Smoke-проверка:
+
+python app.py --smoke
 
 Показать таблицы SQLite:
 
-```bash
 sqlite3 db.sqlite3 ".tables"
-```
+Development
 
-Запустить smoke-проверку:
+Документация по архитектуре и разработке:
 
-```bash
-python app.py --smoke
-```
+docs/development.md
 
-Отключить SQL-лог:
+Базовый рабочий процесс:
 
-```env
-DEBUG_SQL=0
-```
+git checkout product/booking
+git pull --ff-only
+git checkout -b feature/my-feature
 
-Установить уровень логов:
+Стиль коммитов:
 
-```env
-LOG_LEVEL=INFO
-```
+feat(scope): new feature
+fix(scope): bug fix
+ux(scope): UI improvement
+chore(scope): maintenance
+docs: documentation update
+Цель проекта
 
-## Проверки
+Цель проекта — дать production-ready шаблон Telegram-ботов, на котором можно быстро собирать разные боты за счёт:
 
-Команды, которые используются в проекте и CI:
+общей платформы
 
-```bash
-ruff check .
-alembic upgrade head
-python -m compileall -q .
-pytest -q
-```
+плагинов
+
+профилей
+
+переиспользуемой админки
+
+
+---
