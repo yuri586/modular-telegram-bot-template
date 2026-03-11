@@ -5,7 +5,7 @@ from aiogram.types import BotCommand
 
 from common.capabilities import Caps
 from keyboards.callbacks import BookingCB
-from plugins.contracts import PluginSpec
+from plugins.contracts import PluginCapabilities
 
 
 def _enabled(caps: Caps) -> bool:
@@ -45,7 +45,7 @@ def _menu_buttons() -> list[tuple[str, str]]:
     ]
 
 
-plugin = PluginSpec(
+plugin = PluginCapabilities(
     name="booking",
     is_enabled=_enabled,
     get_routers=_routers,
