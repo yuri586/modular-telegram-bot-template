@@ -1,13 +1,6 @@
 # tests/test_plugin_registry.py
 from __future__ import annotations
 
-import os
-
-# Минимальные env для импортов settings/config в тестах.
-os.environ.setdefault("TOKEN", "123456:TEST")
-os.environ.setdefault("ADMIN_IDS", "1")
-os.environ.setdefault("DEMO_PROFILE", "photographer")
-
 from aiogram.types import BotCommand, KeyboardButton, ReplyKeyboardMarkup
 
 from common.bot_cmds_list import private_commands
