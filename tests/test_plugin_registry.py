@@ -1,11 +1,14 @@
 # tests/test_plugin_registry.py
 from __future__ import annotations
 
+from aiogram import Router
 from aiogram.types import BotCommand, KeyboardButton, ReplyKeyboardMarkup
 
+import plugins.registry as plugin_registry
 from common.bot_cmds_list import private_commands
 from common.capabilities import Caps
 from keyboards.admin_reply import admin_kb
+from plugins.contracts import PluginCapabilities
 from plugins.registry import (
     load_enabled_plugin_admin_buttons,
     load_enabled_plugin_commands,
@@ -42,6 +45,32 @@ def _reply_button_texts(kb: ReplyKeyboardMarkup) -> list[str]:
                 texts.append(btn.text)
     return texts
 
+def _always_enabled(_caps: Caps) -> bool:
+    return True
+
+
+def _empty_routers() -> list[Router]:
+    return []
+
+
+def _make_plugin(
+    *,
+    name: str,
+    commands: list[str] | None = None,
+    admin_buttons: list[str] | None = None,
+    menu_buttons: list[tuple[str, str]] | None = None,
+) -> PluginCapabilities:
+    return PluginCapabilities(
+        name=name,
+        is_enabled=_always_enabled,
+        get_routers=_empty_routers,
+        get_commands=lambda: [
+            BotCommand(command=cmd, description=f"{cmd} desc")
+            for cmd in (commands or [])
+        ],
+        get_admin_buttons=lambda: list(admin_buttons or []),
+        get_menu_buttons=lambda: list(menu_buttons or []),
+    )
 
 def test_load_enabled_plugins_empty():
     c = _caps()
@@ -175,3 +204,47 @@ def test_admin_kb_core_plus_booking_and_shop():
         "Записи",
         "Товары",
     ]
+
+def test_load_enabled_plugin_commands_raises_on_duplicate_command(monkeypatch):
+    plugins = [
+        _make_plugin(name="plugin_a", commands=["booking"]),
+        _make_plugin(name="plugin_b", commands=["booking"]),
+    ]
+    monkeypatch.setattr(plugin_registry, "PLUGINS", plugins)
+
+    c = _caps(booking=True, shop=True, groups=True)
+
+    import pytest
+
+    with pytest.raises(RuntimeError, match="duplicate command 'booking'"):
+        load_enabled_plugin_commands(c)
+
+
+def test_load_enabled_plugin_admin_buttons_raises_on_duplicate_button(monkeypatch):
+    plugins = [
+        _make_plugin(name="plugin_a", admin_buttons=["Услуги"]),
+        _make_plugin(name="plugin_b", admin_buttons=["Услуги"]),
+    ]
+    monkeypatch.setattr(plugin_registry, "PLUGINS", plugins)
+
+    c = _caps(booking=True, shop=True, groups=True)
+
+    import pytest
+
+    with pytest.raises(RuntimeError, match="duplicate admin button 'Услуги'"):
+        load_enabled_plugin_admin_buttons(c)
+
+
+def test_load_enabled_plugin_menu_buttons_raises_on_duplicate_text(monkeypatch):
+    plugins = [
+        _make_plugin(name="plugin_a", menu_buttons=[("📅 Записаться", "cb1")]),
+        _make_plugin(name="plugin_b", menu_buttons=[("📅 Записаться", "cb2")]),
+    ]
+    monkeypatch.setattr(plugin_registry, "PLUGINS", plugins)
+
+    c = _caps(booking=True, shop=True, groups=True)
+
+    import pytest
+
+    with pytest.raises(RuntimeError, match="duplicate menu button '📅 Записаться'"):
+        load_enabled_plugin_menu_buttons(c)
