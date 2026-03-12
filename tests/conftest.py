@@ -8,6 +8,21 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import os
+
+os.environ.setdefault("TOKEN", "123456:TEST")
+os.environ.setdefault("ADMIN_IDS", "1")
+os.environ.setdefault("DEMO_PROFILE", "photographer")
+os.environ.setdefault("ENV", "dev")
+os.environ.setdefault("LOG_LEVEL", "INFO")
+
+os.environ.setdefault("ENABLE_BOOKING", "0")
+os.environ.setdefault("ENABLE_SHOP", "0")
+os.environ.setdefault("ENABLE_GROUPS", "0")
+os.environ.setdefault("DEBUG", "0")
+os.environ.setdefault("DEBUG_SQL", "0")
+os.environ.setdefault("SEED_DEMO", "0")
+
 from collections.abc import AsyncIterator
 
 import pytest

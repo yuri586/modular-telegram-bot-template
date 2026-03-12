@@ -6,7 +6,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent
-load_dotenv(BASE_DIR / ".env")
+load_dotenv(BASE_DIR / ".env", override=False)
 
 
 TRUE_VALUES = {"1", "true", "yes", "on"}
@@ -20,7 +20,7 @@ def get_required_env(name: str) -> str:
     if not value:
         raise RuntimeError(
             f"Environment variable '{name}' is missing. "
-            f"Set it in .env file."
+            f"Set it in environment or .env file."
         )
     return value
 
