@@ -348,25 +348,25 @@ def kb_admin_section_card(section_id: int) -> types.InlineKeyboardMarkup:
 
     kb.row(
         InlineKeyboardButton(
-            text="✏️ Заголовок",
+            text="✏️ Изменить заголовок",
             callback_data=AdminCB(action="section_edit_title", section=section_id, p=1, mode=0).pack(),
         ),
         InlineKeyboardButton(
-            text="📝 Описание",
+            text="📝 Изменить описание",
             callback_data=AdminCB(action="section_edit_description", section=section_id, p=1, mode=0).pack(),
         ),
     )
 
     kb.row(
         InlineKeyboardButton(
-            text="🖼️ Фото",
+            text="🖼️ Изменить фото",
             callback_data=AdminCB(action="section_edit_photo", section=section_id, p=1, mode=0).pack(),
         )
     )
 
     kb.row(
         InlineKeyboardButton(
-            text="🧩 Элементы раздела",
+            text="🧩 К элементам",
             callback_data=AdminCB(action="items", section=section_id, p=1, mode=0).pack(),
         )
     )
@@ -465,7 +465,7 @@ def kb_admin_item_card(section_id: int, item_id: int, p: int, *, is_active: bool
 
     kb.row(
         InlineKeyboardButton(
-            text="⬅️ К списку",
+            text="⬅️ К элементам",
             callback_data=AdminCB(action="items", section=section_id, p=p, mode=mode).pack(),
         ),
         InlineKeyboardButton(text="🏠 В админ-меню", callback_data=AdminCB(action="home").pack()),
