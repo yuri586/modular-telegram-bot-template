@@ -20,6 +20,9 @@ from database.orm_query import (
     orm_get_sections,
     orm_set_banner_description,
     orm_set_banner_photo,
+    orm_set_section_description,
+    orm_set_section_photo,
+    orm_set_section_title,
     orm_toggle_item_active,
     orm_update_item,
 )
@@ -31,6 +34,7 @@ from keyboards.inline import (
     kb_admin_banners,
     kb_admin_item_card,
     kb_admin_items,
+    kb_admin_section_card,
     kb_admin_sections,
 )
 from keyboards.reply import get_keyboard
@@ -198,6 +202,40 @@ async def _show_admin_banner(
             reply_markup=kb,
         )
 
+async def _show_admin_section(
+    msg: types.Message,
+    *,
+    session: AsyncSession,
+    section_id: int,
+    notice: str | None = None,
+) -> None:
+    section = await orm_get_section(session, section_id)
+    if not section:
+        await msg.answer("Раздел не найден.", reply_markup=ADMIN_KB)
+        return
+
+    body = section.description or "—"
+    prefix = f"{notice}\n\n" if notice else ""
+    text = f"{prefix}<b>{section.title}</b>\n\n{body}"
+    kb = kb_admin_section_card(section.id)
+
+    try:
+        if section.photo:
+            await msg.answer_photo(
+                photo=section.photo,
+                caption=_cap(text),
+                reply_markup=kb,
+            )
+        else:
+            await msg.answer(
+                _cap(text),
+                reply_markup=kb,
+            )
+    except TelegramBadRequest:
+        await msg.answer(
+            _cap(text),
+            reply_markup=kb,
+        )
 
 class AddItem(StatesGroup):
     title = State()
@@ -213,6 +251,11 @@ class EditItem(StatesGroup):
     sort_order = State()
 
 class EditBanner(StatesGroup):
+    description = State()
+    photo = State()
+
+class EditSection(StatesGroup):
+    title = State()
     description = State()
     photo = State()
 
@@ -272,6 +315,72 @@ async def cms_callbacks(
         sections = await orm_get_sections(session)
         await call.answer()
         await msg.answer("Выбери раздел:", reply_markup=kb_admin_sections(sections))
+        return
+    
+    if action == "section_open":
+        if not callback_data.section:
+            await call.answer("Нет section", show_alert=True)
+            return
+
+        await call.answer()
+        await _show_admin_section(
+            msg,
+            session=session,
+            section_id=callback_data.section,
+        )
+        return
+
+    if action == "section_edit_title":
+        if not callback_data.section:
+            await call.answer("Нет section", show_alert=True)
+            return
+
+        await state.clear()
+        await state.update_data(section_id=callback_data.section)
+        await state.set_state(EditSection.title)
+
+        await call.answer()
+        await msg.answer(
+            "Введите новый заголовок раздела.\n"
+            "'.' — оставить как есть",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if action == "section_edit_description":
+        if not callback_data.section:
+            await call.answer("Нет section", show_alert=True)
+            return
+
+        await state.clear()
+        await state.update_data(section_id=callback_data.section)
+        await state.set_state(EditSection.description)
+
+        await call.answer()
+        await msg.answer(
+            "Введите новое описание раздела.\n"
+            "'.' — оставить как есть\n"
+            "'-' — очистить описание",
+            reply_markup=FSM_FORM_KB,
+        )
+        return
+
+    if action == "section_edit_photo":
+        if not callback_data.section:
+            await call.answer("Нет section", show_alert=True)
+            return
+
+        await state.clear()
+        await state.update_data(section_id=callback_data.section)
+        await state.set_state(EditSection.photo)
+
+        await call.answer()
+        await msg.answer(
+            "Отправьте новое фото раздела.\n"
+            "'.' — оставить текущее\n"
+            "'-' — удалить фото",
+            reply_markup=FSM_FORM_KB,
+        )
         return
 
     # -----------------------------
@@ -646,6 +755,9 @@ async def banner_callbacks(
         EditItem.sort_order,
         EditBanner.description,
         EditBanner.photo,
+        EditSection.title,
+        EditSection.description,
+        EditSection.photo,
     ),
     F.text.casefold() == "назад",
 )
@@ -662,6 +774,23 @@ async def cms_back(message: types.Message, state: FSMContext, session: AsyncSess
     p = int(data.get("p", 1) or 1)
     mode = int(data.get("mode", 0) or 0)
 
+    if current_state in {
+        EditSection.title.state,
+        EditSection.description.state,
+        EditSection.photo.state,
+    }:
+        await state.clear()
+        if section_id:
+            await _show_admin_section(
+                message,
+                session=session,
+                section_id=int(section_id),
+                notice="Редактирование раздела отменено.",
+            )
+            return
+        await message.answer("Админ-панель:", reply_markup=ADMIN_KB)
+        return
+    
     if current_state == AddItem.title.state:
         await state.clear()
         if section_id:
@@ -768,6 +897,9 @@ async def cms_back(message: types.Message, state: FSMContext, session: AsyncSess
         EditItem.sort_order,
         EditBanner.description,
         EditBanner.photo,
+        EditSection.title,
+        EditSection.description,
+        EditSection.photo,
     ),
     Command("отмена"),
 )
@@ -783,6 +915,9 @@ async def cms_back(message: types.Message, state: FSMContext, session: AsyncSess
         EditItem.sort_order,
         EditBanner.description,
         EditBanner.photo,
+        EditSection.title,
+        EditSection.description,
+        EditSection.photo,
     ),
     F.text.casefold() == "отмена",
 )
@@ -810,6 +945,19 @@ async def cms_cancel(message: types.Message, state: FSMContext, session: AsyncSe
             notice="Редактирование отменено.",
         )
         return
+    if current_state in {
+        EditSection.title.state,
+        EditSection.description.state,
+        EditSection.photo.state,
+    }:
+        if section_id:
+            await _show_admin_section(
+                message,
+                session=session,
+                section_id=int(section_id),
+                notice="Редактирование раздела отменено.",
+            )
+            return
 
     if item_id and section_id:
         await _show_admin_item(
@@ -1110,6 +1258,145 @@ async def edit_banner_photo_text(
             page=page,
             session=session,
             notice="✅ Фото баннера удалено.",
+        )
+        return
+
+    await message.answer("Нужно отправить фото, '.' или '-'", reply_markup=FSM_FORM_KB)
+
+
+@admin_cms_router.message(EditSection.title, F.text)
+async def edit_section_title(
+    message: types.Message,
+    state: FSMContext,
+    session: AsyncSession,
+):
+    data = await state.get_data()
+    section_id = int(data["section_id"])
+    text = (message.text or "").strip()
+
+    if text == ".":
+        await state.clear()
+        await _show_admin_section(
+            message,
+            session=session,
+            section_id=section_id,
+            notice="Ок, без изменений.",
+        )
+        return
+
+    ok = await orm_set_section_title(session, section_id, text)
+    await state.clear()
+
+    if not ok:
+        await message.answer("Не удалось обновить заголовок раздела.", reply_markup=ADMIN_KB)
+        return
+
+    await _show_admin_section(
+        message,
+        session=session,
+        section_id=section_id,
+        notice="✅ Заголовок раздела обновлён.",
+    )
+
+
+@admin_cms_router.message(EditSection.description, F.text)
+async def edit_section_description(
+    message: types.Message,
+    state: FSMContext,
+    session: AsyncSession,
+):
+    data = await state.get_data()
+    section_id = int(data["section_id"])
+    text = (message.text or "").strip()
+
+    if text == ".":
+        await state.clear()
+        await _show_admin_section(
+            message,
+            session=session,
+            section_id=section_id,
+            notice="Ок, без изменений.",
+        )
+        return
+
+    if text == "-":
+        text_value: str | None = None
+    else:
+        text_value = text
+
+    ok = await orm_set_section_description(session, section_id, text_value)
+    await state.clear()
+
+    if not ok:
+        await message.answer("Не удалось обновить описание раздела.", reply_markup=ADMIN_KB)
+        return
+
+    await _show_admin_section(
+        message,
+        session=session,
+        section_id=section_id,
+        notice="✅ Описание раздела обновлено.",
+    )
+
+
+@admin_cms_router.message(EditSection.photo, F.photo)
+async def edit_section_photo_new(
+    message: types.Message,
+    state: FSMContext,
+    session: AsyncSession,
+):
+    data = await state.get_data()
+    section_id = int(data["section_id"])
+    photo = message.photo[-1].file_id if message.photo else None
+
+    ok = await orm_set_section_photo(session, section_id, photo)
+    await state.clear()
+
+    if not ok:
+        await message.answer("Не удалось обновить фото раздела.", reply_markup=ADMIN_KB)
+        return
+
+    await _show_admin_section(
+        message,
+        session=session,
+        section_id=section_id,
+        notice="✅ Фото раздела обновлено.",
+    )
+
+
+@admin_cms_router.message(EditSection.photo, F.text)
+async def edit_section_photo_text(
+    message: types.Message,
+    state: FSMContext,
+    session: AsyncSession,
+):
+    data = await state.get_data()
+    section_id = int(data["section_id"])
+    text = (message.text or "").strip()
+
+    if text == ".":
+        await state.clear()
+        await _show_admin_section(
+            message,
+            session=session,
+            section_id=section_id,
+            notice="Ок, без изменений.",
+        )
+        return
+
+    if text == "-":
+        ok = await orm_set_section_photo(session, section_id, None)
+        await state.clear()
+
+        if not ok:
+            await message.answer("Не удалось удалить фото раздела.", reply_markup=ADMIN_KB)
+            return
+
+        await _show_admin_section(
+            message,
+            session=session,
+            section_id=section_id,
+            notice="✅ Фото раздела удалено.",
         )
         return
 
