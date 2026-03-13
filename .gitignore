@@ -20,3 +20,5 @@ __pycache__/
 db.sqlite3
 
 .ruff_cache
+
+.tmp_uploads/
