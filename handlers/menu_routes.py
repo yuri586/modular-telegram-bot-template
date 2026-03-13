@@ -87,6 +87,36 @@ def register_menu_routes() -> None:
     route(level=2, page="section")(menu_section_items)
     route(level=3, page="item")(menu_item_card)
 
+async def _render_menu_screen(
+    msg: types.Message,
+    *,
+    text: str,
+    kb,
+    photo: str | None = None,
+) -> None:
+    if photo:
+        caption = cap(safe_text(text))
+        if msg.photo:
+            from aiogram.types import InputMediaPhoto
+            media = InputMediaPhoto(media=photo, caption=caption)
+            await msg.edit_media(media=media, reply_markup=kb)
+        else:
+            await replace_with_photo(
+                msg,
+                photo=photo,
+                caption=caption,
+                reply_markup=kb,
+            )
+        return
+
+    # экран без фото: если до этого была картинка, удаляем старое сообщение
+    # и отправляем новый текстовый экран, чтобы фото не "прилипало"
+    if msg.photo:
+        await msg.delete()
+        await msg.answer(text=text or "…", reply_markup=kb)
+    else:
+        await msg.edit_text(text=text or "…", reply_markup=kb)
+
 async def _menu_banner(call: types.CallbackQuery, msg: types.Message, data: MenuCB, session: AsyncSession) -> None:
     ok = await render_banner(msg, session, page=data.page, edit=True)
     if not ok:
@@ -100,26 +130,17 @@ async def _menu_sections(
     msg: types.Message,
     data: MenuCB,
     session: AsyncSession,
-    ) -> None:
-
+) -> None:
     labels = ui_labels()
-
     sections = await orm_get_sections(session)
-
-    # текст лучше брать из профиля, но минимально — можно так:
     text = ui_msg("sections_title", "📚 Разделы:")
 
-
-    if msg.photo:
-        await msg.edit_caption(
-            caption=text,
-            reply_markup=kb_sections(sections, labels),
-        )
-    else:
-        await msg.edit_text(
-            text=text,
-            reply_markup=kb_sections(sections, labels),
-        )
+    await _render_menu_screen(
+        msg,
+        text=text,
+        kb=kb_sections(sections, labels),
+        photo=None,
+    )
 
     await call.answer()
 
@@ -129,25 +150,25 @@ async def menu_section_items(
     msg: types.Message,
     data: MenuCB,
     session: AsyncSession,
-    ) -> None:
-    
+) -> None:
     labels = ui_labels()
 
     section_id = data.section
     if not section_id:
-        await call.answer("Нет section id", show_alert=True)
+        await call.answer("Не выбран раздел.", show_alert=True)
         return
 
     page_num = data.p or 1
 
     section = await orm_get_section(session, section_id)
     section_title = section.title if section else f"Раздел #{section_id}"
+    section_photo = section.photo if section else None
 
     page = await orm_get_items_page(session, section_id=section_id, page=page_num, per_page=6)
 
     # 1) пусто
     if not page.items:
-        text = f"Пока пусто в разделе «{section_title}»."
+        text = f"В разделе «{section_title}» пока нет материалов."
         kb = get_inline_buttons(
             btns={
                 labels["to_sections"]: MenuCB(level=1, page="sections").pack(),
@@ -156,22 +177,26 @@ async def menu_section_items(
             sizes=(2,),
         )
 
-        if msg.photo:
-            await msg.edit_caption(caption=text, reply_markup=kb)
-        else:
-            await msg.edit_text(text=text, reply_markup=kb)
+        await _render_menu_screen(
+            msg,
+            text=text,
+            kb=kb,
+            photo=section_photo,
+        )
 
         await call.answer()
         return
 
     # 2) список + пагинация
-    text = f"🧩 {section_title}\nСтр. {page.page}/{page.pages}"
+    text = f"🧩 {section_title}\nСтраница {page.page}/{page.pages}"
     kb = kb_items_list(section_id, page, labels)
 
-    if msg.photo:
-        await msg.edit_caption(caption=text, reply_markup=kb)
-    else:
-        await msg.edit_text(text=text, reply_markup=kb)
+    await _render_menu_screen(
+        msg,
+        text=text,
+        kb=kb,
+        photo=section_photo,
+    )
 
     await call.answer()
 
