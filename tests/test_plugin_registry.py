@@ -188,7 +188,7 @@ def test_admin_kb_core_only():
 
     kb = admin_kb(c)
 
-    assert _reply_button_texts(kb) == ["Контент", "Баннеры"]
+    assert _reply_button_texts(kb) == ["Разделы", "Страницы"]
 
 
 def test_admin_kb_core_plus_booking_and_shop():
@@ -197,12 +197,12 @@ def test_admin_kb_core_plus_booking_and_shop():
     kb = admin_kb(c)
 
     assert _reply_button_texts(kb) == [
-        "Контент",
-        "Баннеры",
-        "Услуги",
-        "Слоты",
-        "Записи",
-        "Товары",
+    "Разделы",
+    "Страницы",
+    "Услуги",
+    "Слоты",
+    "Записи",
+    "Товары",
     ]
 
 def test_load_enabled_plugin_commands_raises_on_duplicate_command(monkeypatch):
