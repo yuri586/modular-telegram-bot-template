@@ -66,7 +66,7 @@ async def _section_items_title(
 ) -> str:
     section = await orm_get_section(session, section_id)
     section_title = section.title if section else "Без названия"
-    return f"🧩 Элементы раздела: {section_title} (#{section_id})\nСтр. {page_num}/{pages_total}"
+    return f"🧩 Элементы раздела: {section_title}\nСтраница {page_num}/{pages_total}"
 
 async def _edit_or_send(
     msg: types.Message,
@@ -270,19 +270,22 @@ async def admin_home(message: types.Message):
 async def cms_entry(message: types.Message, session: AsyncSession):
     sections = await orm_get_sections(session)
     if not sections:
-        await message.answer("Разделов нет. Сначала seed или добавь Section в БД.", reply_markup=ADMIN_KB)
+        await message.answer(
+            "Разделов пока нет. Сначала заполните демо-данные или добавьте раздел в базу данных.",
+            reply_markup=ADMIN_KB,
+        )
         return
 
-    await message.answer("Выбери раздел:", reply_markup=types.ReplyKeyboardRemove())
-    await message.answer("Выбери раздел:", reply_markup=kb_admin_sections(sections))
+    await message.answer("Открываю разделы…", reply_markup=types.ReplyKeyboardRemove())
+    await message.answer("Выберите раздел:", reply_markup=kb_admin_sections(sections))
 
 @admin_cms_router.message(Command("banners"))
 async def admin_banners_cmd(message: types.Message):
-    await message.answer("Баннеры:", reply_markup=kb_admin_banners())
+    await message.answer("Выберите страницу:", reply_markup=kb_admin_banners())
 
 @admin_cms_router.message(F.text == "Баннеры")
 async def admin_banners_button(message: types.Message):
-    await message.answer("Баннеры:", reply_markup=kb_admin_banners())
+    await message.answer("Выберите страницу:", reply_markup=kb_admin_banners())
 
 
 @admin_cms_router.callback_query(AdminCB.filter())
@@ -314,12 +317,12 @@ async def cms_callbacks(
     if action == "sections":
         sections = await orm_get_sections(session)
         await call.answer()
-        await msg.answer("Выбери раздел:", reply_markup=kb_admin_sections(sections))
+        await msg.answer("Выберите раздел:", reply_markup=kb_admin_sections(sections))
         return
     
     if action == "section_open":
         if not callback_data.section:
-            await call.answer("Нет section", show_alert=True)
+            await call.answer("Раздел не выбран.", show_alert=True)
             return
 
         await call.answer()
@@ -332,7 +335,7 @@ async def cms_callbacks(
 
     if action == "section_edit_title":
         if not callback_data.section:
-            await call.answer("Нет section", show_alert=True)
+            await call.answer("Раздел не выбран.", show_alert=True)
             return
 
         await state.clear()
@@ -342,14 +345,14 @@ async def cms_callbacks(
         await call.answer()
         await msg.answer(
             "Введите новый заголовок раздела.\n"
-            "'.' — оставить как есть",
+            "'.' — оставить текущее значение",
             reply_markup=FSM_FORM_KB,
         )
         return
 
     if action == "section_edit_description":
         if not callback_data.section:
-            await call.answer("Нет section", show_alert=True)
+            await call.answer("Раздел не выбран.", show_alert=True)
             return
 
         await state.clear()
@@ -359,7 +362,7 @@ async def cms_callbacks(
         await call.answer()
         await msg.answer(
             "Введите новое описание раздела.\n"
-            "'.' — оставить как есть\n"
+            "'.' — оставить текущее значение\n"
             "'-' — очистить описание",
             reply_markup=FSM_FORM_KB,
         )
@@ -367,7 +370,7 @@ async def cms_callbacks(
 
     if action == "section_edit_photo":
         if not callback_data.section:
-            await call.answer("Нет section", show_alert=True)
+            await call.answer("Раздел не выбран.", show_alert=True)
             return
 
         await state.clear()
@@ -388,7 +391,7 @@ async def cms_callbacks(
     # -----------------------------
     if action == "toggle_mode":
         if not callback_data.section:
-            await call.answer("Нет section", show_alert=True)
+            await call.answer("Раздел не выбран.", show_alert=True)
             return
 
         new_mode = (mode + 1) % 3  # 0->1->2->0
@@ -424,7 +427,7 @@ async def cms_callbacks(
     # -----------------------------
     if action == "items":
         if not callback_data.section:
-            await call.answer("Нет section", show_alert=True)
+            await call.answer("Раздел не выбран.", show_alert=True)
             return
 
         page = await orm_get_items_page(
@@ -453,12 +456,12 @@ async def cms_callbacks(
     # -----------------------------
     if action == "open":
         if not callback_data.section or not callback_data.item:
-            await call.answer("Нет данных", show_alert=True)
+            await call.answer("Не выбран элемент или раздел.", show_alert=True)
             return
 
         item = await orm_get_item(session, callback_data.item)
         if not item:
-            await call.answer("Не найдено", show_alert=True)
+            await call.answer("Элемент не найден.", show_alert=True)
             return
 
         title = item.title or "Без названия"
@@ -495,11 +498,11 @@ async def cms_callbacks(
     # -----------------------------
     if action == "del":
         if not callback_data.item or not callback_data.section:
-            await call.answer("Нет данных", show_alert=True)
+            await call.answer("Не выбран элемент или раздел.", show_alert=True)
             return
 
         await orm_delete_item(session, callback_data.item)
-        await call.answer("Удалено ✅")
+        await call.answer("Элемент удалён ✅")
 
         page = await orm_get_items_page(
             session,
@@ -531,11 +534,11 @@ async def cms_callbacks(
     # -----------------------------
     if action == "toggle":
         if not callback_data.item or not callback_data.section:
-            await call.answer("Нет данных", show_alert=True)
+            await call.answer("Не выбран элемент или раздел.", show_alert=True)
             return
 
         await orm_toggle_item_active(session, callback_data.item)
-        await call.answer("Готово ✅")
+        await call.answer("Статус элемента обновлён ✅")
 
         item = await orm_get_item(session, callback_data.item)
         if not item:
@@ -576,7 +579,7 @@ async def cms_callbacks(
     # -----------------------------
     if action == "add":
         if not callback_data.section:
-            await call.answer("Нет section", show_alert=True)
+            await call.answer("Раздел не выбран", show_alert=True)
             return
 
         await state.clear()
@@ -588,7 +591,7 @@ async def cms_callbacks(
         await state.set_state(AddItem.title)
 
         await call.answer()
-        await msg.answer("Введите заголовок элемента (title):", reply_markup=FSM_FORM_KB)
+        await msg.answer("Введите заголовок элемента:", reply_markup=FSM_FORM_KB)
         return
 
     # -----------------------------
@@ -596,12 +599,12 @@ async def cms_callbacks(
     # -----------------------------
     if action == "edit":
         if not callback_data.item or not callback_data.section:
-            await call.answer("Нет данных", show_alert=True)
+            await call.answer("Не выбран элемент или раздел.", show_alert=True)
             return
 
         item = await orm_get_item(session, callback_data.item)
         if not item:
-            await call.answer("Не найдено", show_alert=True)
+            await call.answer("Элемент не найден.", show_alert=True)
             return
 
         await state.clear()
@@ -620,9 +623,10 @@ async def cms_callbacks(
         await call.answer()
 
         await msg.answer(
-            "✏️ Редактирование элемента\n"
-            "Введите новый title.\n"
-            "Правила: '.' оставить старое, /отмена — выйти.",
+            "✏️ Редактирование элемента\n\n"
+            "Введите новый заголовок.\n"
+            "'.' — оставить текущее значение\n"
+            "/отмена — выйти",
             reply_markup=FSM_FORM_KB,
         )
         return
@@ -653,17 +657,17 @@ async def banner_callbacks(
 
     if action == "list":
         await call.answer()
-        await _edit_or_send(msg, text="Баннеры:", kb=kb_admin_banners())
+        await _edit_or_send(msg, text="Выберите страницу:", kb=kb_admin_banners())
         return
 
     if action == "open":
         if not page:
-            await call.answer("Нет page", show_alert=True)
+            await call.answer("Страница не выбрана.", show_alert=True)
             return
 
         banner = await orm_get_banner(session, page)
         if not banner:
-            await call.answer("Баннер не найден", show_alert=True)
+            await call.answer("Страница не найдена", show_alert=True)
             return
 
         title_map = {
@@ -703,7 +707,7 @@ async def banner_callbacks(
 
     if action == "edit_desc":
         if not page:
-            await call.answer("Нет page", show_alert=True)
+            await call.answer("Страница не выбрана.", show_alert=True)
             return
 
         await state.clear()
@@ -712,8 +716,8 @@ async def banner_callbacks(
 
         await call.answer()
         await msg.answer(
-            "Введите новый description баннера.\n"
-            "'.' — оставить как есть\n"
+            "Введите новое описание.\n"
+            "'.' — оставить текущее значение\n"
             "'-' — очистить текст",
             reply_markup=FSM_FORM_KB,
         )
@@ -721,7 +725,7 @@ async def banner_callbacks(
 
     if action == "edit_photo":
         if not page:
-            await call.answer("Нет page", show_alert=True)
+            await call.answer("Страница не выбрана.", show_alert=True)
             return
 
         await state.clear()
@@ -809,7 +813,7 @@ async def cms_back(message: types.Message, state: FSMContext, session: AsyncSess
     if current_state == AddItem.body.state:
         await state.set_state(AddItem.title)
         await message.answer(
-            "Введите заголовок элемента (title):",
+            "Введите заголовок элемента:",
             reply_markup=FSM_FORM_KB,
         )
         return
@@ -817,7 +821,7 @@ async def cms_back(message: types.Message, state: FSMContext, session: AsyncSess
     if current_state == AddItem.photo.state:
         await state.set_state(AddItem.body)
         await message.answer(
-            "Введите текст (body) или '.' чтобы пропустить:",
+            "Введите текст элемента или '.' чтобы пропустить:",
             reply_markup=FSM_FORM_KB,
         )
         return
@@ -849,9 +853,10 @@ async def cms_back(message: types.Message, state: FSMContext, session: AsyncSess
     if current_state == EditItem.body.state:
         await state.set_state(EditItem.title)
         await message.answer(
-            "✏️ Редактирование элемента\n"
-            "Введите новый title.\n"
-            "Правила: '.' оставить старое, /отмена — выйти.",
+            "✏️ Редактирование элемента\n\n"
+            "Введите новый заголовок.\n"
+            "'.' — оставить текущее значение\n"
+            "/отмена — выйти",
             reply_markup=FSM_FORM_KB,
         )
         return
@@ -859,7 +864,8 @@ async def cms_back(message: types.Message, state: FSMContext, session: AsyncSess
     if current_state == EditItem.photo.state:
         await state.set_state(EditItem.body)
         await message.answer(
-            "Введите body или '.' чтобы оставить старое:",
+            "Введите новый текст.\n"
+            "'.' — оставить текущее значение",
             reply_markup=FSM_FORM_KB,
         )
         return
@@ -867,7 +873,9 @@ async def cms_back(message: types.Message, state: FSMContext, session: AsyncSess
     if current_state == EditItem.sort_order.state:
         await state.set_state(EditItem.photo)
         await message.answer(
-            "Отправьте фото, или '.' оставить старое, или '-' убрать фото:",
+            "Отправьте новое фото.\n"
+            "'.' — оставить текущее\n"
+            "'-' — удалить фото",
             reply_markup=FSM_FORM_KB,
         )
         return
@@ -929,7 +937,7 @@ async def cms_cancel(message: types.Message, state: FSMContext, session: AsyncSe
     data = await state.get_data()
     await state.clear()
 
-    await message.answer("Ок, отменено.", reply_markup=types.ReplyKeyboardRemove())
+    await message.answer("Действие отменено.", reply_markup=types.ReplyKeyboardRemove())
 
     page = data.get("page")
     item_id = data.get("item_id")
@@ -989,11 +997,11 @@ async def cms_cancel(message: types.Message, state: FSMContext, session: AsyncSe
 async def add_item_title(message: types.Message, state: FSMContext):
     title = (message.text or "").strip()
     if not title:
-        await message.answer("Title не может быть пустым. Введите ещё раз.", reply_markup=FSM_FORM_KB)
+        await message.answer("Заголовок не может быть пустым. Введите ещё раз.", reply_markup=FSM_FORM_KB)
         return
     await state.update_data(title=title)
     await state.set_state(AddItem.body)
-    await message.answer("Введите текст (body) или '.' чтобы пропустить:", reply_markup=FSM_FORM_KB)
+    await message.answer("Введите текст элемента или '.' чтобы пропустить:", reply_markup=FSM_FORM_KB)
 
 
 @admin_cms_router.message(AddItem.body, F.text)
@@ -1011,14 +1019,20 @@ async def add_item_photo(message: types.Message, state: FSMContext):
     photo = message.photo[-1].file_id if message.photo else None
     await state.update_data(photo=photo)
     await state.set_state(AddItem.sort_order)
-    await message.answer("Введите sort_order (число, можно 0):", reply_markup=FSM_FORM_KB)
+    await message.answer(
+        "Введите порядок сортировки (число, например 0, 10, 20):",
+        reply_markup=FSM_FORM_KB,
+    )
 
 
 @admin_cms_router.message(AddItem.photo, F.text == ".")
 async def add_item_photo_skip(message: types.Message, state: FSMContext):
     await state.update_data(photo=None)
     await state.set_state(AddItem.sort_order)
-    await message.answer("Введите sort_order (число, можно 0):", reply_markup=FSM_FORM_KB)
+    await message.answer(
+        "Введите порядок сортировки (число, например 0, 10, 20):",
+        reply_markup=FSM_FORM_KB,
+    )
 
 
 @admin_cms_router.message(AddItem.sort_order, F.text)
@@ -1030,7 +1044,10 @@ async def add_item_finish(message: types.Message, state: FSMContext, session: As
     try:
         sort_order = int(raw)
     except ValueError:
-        await message.answer("Нужно число. Например: 0, 10, 20", reply_markup=FSM_FORM_KB)
+        await message.answer(
+            "Введите число. Например: 0, 10, 20.",
+            reply_markup=FSM_FORM_KB,
+        )
         return
 
     item = await orm_add_item(
@@ -1074,12 +1091,19 @@ async def edit_item_title(message: types.Message, state: FSMContext):
         text = str(data.get("old_title", "")).strip()
 
     if not text:
-        await message.answer("Title не может быть пустым. Введите ещё раз (или '.').", reply_markup=FSM_FORM_KB)
+        await message.answer(
+            "Заголовок не может быть пустым. Введите ещё раз или нажмите '.'.",
+            reply_markup=FSM_FORM_KB,
+        )
         return
 
     await state.update_data(title=text)
     await state.set_state(EditItem.body)
-    await message.answer("Введите body или '.' чтобы оставить старое:", reply_markup=FSM_FORM_KB)
+    await message.answer(
+        "Введите новый текст.\n"
+        "'.' — оставить текущее значение",
+        reply_markup=FSM_FORM_KB,
+    )
 
 
 @admin_cms_router.message(EditItem.body, F.text)
@@ -1095,7 +1119,9 @@ async def edit_item_body(message: types.Message, state: FSMContext):
     await state.update_data(body=text)
     await state.set_state(EditItem.photo)
     await message.answer(
-        "Отправьте фото, или '.' оставить старое, или '-' убрать фото:",
+        "Отправьте новое фото.\n"
+        "'.' — оставить текущее\n"
+        "'-' — удалить фото",
         reply_markup=FSM_FORM_KB,
     )
 
@@ -1105,7 +1131,11 @@ async def edit_item_photo_new(message: types.Message, state: FSMContext):
     photo = message.photo[-1].file_id if message.photo else None
     await state.update_data(photo=photo)
     await state.set_state(EditItem.sort_order)
-    await message.answer("Введите sort_order (число) или '.' оставить старое:", reply_markup=FSM_FORM_KB)
+    await message.answer(
+        "Введите порядок сортировки.\n"
+        "'.' — оставить текущее значение",
+        reply_markup=FSM_FORM_KB,
+    )
 
 
 @admin_cms_router.message(EditItem.photo, F.text)
@@ -1118,11 +1148,15 @@ async def edit_item_photo_text(message: types.Message, state: FSMContext):
     elif text == "-":
         await state.update_data(photo=None)
     else:
-        await message.answer("Нужно фото, '.' или '-'", reply_markup=FSM_FORM_KB)
+        await message.answer("Отправьте фото, '.' или '-'.", reply_markup=FSM_FORM_KB)
         return
 
     await state.set_state(EditItem.sort_order)
-    await message.answer("Введите sort_order (число) или '.' оставить старое:", reply_markup=FSM_FORM_KB)
+    await message.answer(
+        "Введите порядок сортировки.\n"
+        "'.' — оставить текущее значение",
+        reply_markup=FSM_FORM_KB,
+    )
 
 
 @admin_cms_router.message(EditItem.sort_order, F.text)
@@ -1144,7 +1178,11 @@ async def edit_item_finish(
         try:
             sort_order = int(raw)
         except ValueError:
-            await message.answer("Нужно число. Например 0, 10, 20 или '.'", reply_markup=FSM_FORM_KB)
+            await message.answer(
+                "Введите число. Например: 0, 10, 20.\n"
+                "'.' — оставить текущее значение",
+                reply_markup=FSM_FORM_KB,
+            )
             return
 
     title = str(data.get("title"))
@@ -1207,7 +1245,7 @@ async def edit_banner_description(
         message,
         page=page,
         session=session,
-        notice="✅ Текст баннера обновлён.",
+        notice="✅ Описание обновлено.",
     )
 
 @admin_cms_router.message(EditBanner.photo, F.photo)
@@ -1227,7 +1265,7 @@ async def edit_banner_photo_new(
         message,
         page=page,
         session=session,
-        notice="✅ Фото баннера обновлено.",
+        notice="✅ Фото обновлено.",
     )
 
 @admin_cms_router.message(EditBanner.photo, F.text)
@@ -1257,11 +1295,11 @@ async def edit_banner_photo_text(
             message,
             page=page,
             session=session,
-            notice="✅ Фото баннера удалено.",
+            notice="✅ Фото удалено.",
         )
         return
 
-    await message.answer("Нужно отправить фото, '.' или '-'", reply_markup=FSM_FORM_KB)
+    await message.answer("Отправьте фото, '.' или '-'.", reply_markup=FSM_FORM_KB)
 
 
 @admin_cms_router.message(EditSection.title, F.text)
@@ -1281,6 +1319,14 @@ async def edit_section_title(
             session=session,
             section_id=section_id,
             notice="Ок, без изменений.",
+        )
+        return
+
+    if not text:
+        await message.answer(
+            "Заголовок раздела не может быть пустым.\n"
+            "Введите новый заголовок или нажмите '.'.",
+            reply_markup=FSM_FORM_KB,
         )
         return
 
@@ -1335,7 +1381,7 @@ async def edit_section_description(
         message,
         session=session,
         section_id=section_id,
-        notice="✅ Описание раздела обновлено.",
+        notice="✅ Описание обновлено.",
     )
 
 
@@ -1400,7 +1446,7 @@ async def edit_section_photo_text(
         )
         return
 
-    await message.answer("Нужно отправить фото, '.' или '-'", reply_markup=FSM_FORM_KB)
+    await message.answer("Отправьте фото, '.' или '-'.", reply_markup=FSM_FORM_KB)
 
 # -----------------------------
 # FSM: CANCEL
