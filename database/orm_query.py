@@ -270,7 +270,71 @@ async def orm_get_section(session: AsyncSession, section_id: int) -> Section | N
     result = await session.execute(select(Section).where(Section.id == section_id))
     return result.scalar_one_or_none()
 
+async def orm_set_section_title(
+    session: AsyncSession,
+    section_id: int,
+    title: str,
+) -> bool:
+    title = title.strip()
+    if not title:
+        return False
 
+    result = cast(
+        CursorResult[Any],
+        await session.execute(
+            update(Section)
+            .where(Section.id == section_id)
+            .values(title=title),
+        ),
+    )
+    if (result.rowcount or 0) != 1:
+        await session.rollback()
+        return False
+
+    await session.commit()
+    return True
+
+
+async def orm_set_section_description(
+    session: AsyncSession,
+    section_id: int,
+    description: str | None,
+) -> bool:
+    result = cast(
+        CursorResult[Any],
+        await session.execute(
+            update(Section)
+            .where(Section.id == section_id)
+            .values(description=description),
+        ),
+    )
+    if (result.rowcount or 0) != 1:
+        await session.rollback()
+        return False
+
+    await session.commit()
+    return True
+
+
+async def orm_set_section_photo(
+    session: AsyncSession,
+    section_id: int,
+    photo: str | None,
+) -> bool:
+    result = cast(
+        CursorResult[Any],
+        await session.execute(
+            update(Section)
+            .where(Section.id == section_id)
+            .values(photo=photo),
+        ),
+    )
+    if (result.rowcount or 0) != 1:
+        await session.rollback()
+        return False
+
+    await session.commit()
+    return True
 
 
 

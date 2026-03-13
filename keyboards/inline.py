@@ -330,7 +330,7 @@ def kb_admin_sections(sections: list[Section]) -> types.InlineKeyboardMarkup:
         kb.add(
             InlineKeyboardButton(
                 text=f"📁 {s.title}",
-                callback_data=AdminCB(action="items", section=s.id, p=1, mode=0).pack(),
+                callback_data=AdminCB(action="section_open", section=s.id, p=1, mode=0).pack(),
             )
         )
 
@@ -342,6 +342,47 @@ def kb_admin_sections(sections: list[Section]) -> types.InlineKeyboardMarkup:
     )
 
     return cast(types.InlineKeyboardMarkup, kb.adjust(2).as_markup())
+
+def kb_admin_section_card(section_id: int) -> types.InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+
+    kb.row(
+        InlineKeyboardButton(
+            text="✏️ Заголовок",
+            callback_data=AdminCB(action="section_edit_title", section=section_id, p=1, mode=0).pack(),
+        ),
+        InlineKeyboardButton(
+            text="📝 Описание",
+            callback_data=AdminCB(action="section_edit_description", section=section_id, p=1, mode=0).pack(),
+        ),
+    )
+
+    kb.row(
+        InlineKeyboardButton(
+            text="🖼️ Фото",
+            callback_data=AdminCB(action="section_edit_photo", section=section_id, p=1, mode=0).pack(),
+        )
+    )
+
+    kb.row(
+        InlineKeyboardButton(
+            text="🧩 Элементы раздела",
+            callback_data=AdminCB(action="items", section=section_id, p=1, mode=0).pack(),
+        )
+    )
+
+    kb.row(
+        InlineKeyboardButton(
+            text="⬅️ К разделам",
+            callback_data=AdminCB(action="sections").pack(),
+        ),
+        InlineKeyboardButton(
+            text="🏠 В админ-меню",
+            callback_data=AdminCB(action="home").pack(),
+        ),
+    )
+
+    return cast(types.InlineKeyboardMarkup, kb.as_markup())
 
 def _mode_title(mode: int) -> str:
     return {0: "✅ Активные", 1: "🙈 Скрытые", 2: "📦 Все"}.get(mode, "✅ Активные")
