@@ -7,7 +7,7 @@ from common.capabilities import caps as get_caps
 from keyboards.reply import get_keyboard
 from plugins.registry import load_enabled_plugin_admin_buttons
 
-CORE_ADMIN_BUTTONS: list[str] = ["Контент", "Баннеры"]
+CORE_ADMIN_BUTTONS: list[str] = ["Разделы", "Страницы"]
 
 
 def _sizes_for(n: int) -> tuple[int, ...]:

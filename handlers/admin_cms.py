@@ -168,7 +168,7 @@ async def _show_admin_banner(
 ) -> None:
     banner = await orm_get_banner(session, page)
     if not banner:
-        await msg.answer("Баннер не найден", reply_markup=ADMIN_KB)
+        await msg.answer("Страница не найдена.", reply_markup=ADMIN_KB)
         return
 
     title_map = {
@@ -266,7 +266,7 @@ async def admin_home(message: types.Message):
 
 
 
-@admin_cms_router.message(F.text == "Контент")
+@admin_cms_router.message(F.text == "Разделы")
 async def cms_entry(message: types.Message, session: AsyncSession):
     sections = await orm_get_sections(session)
     if not sections:
@@ -283,7 +283,7 @@ async def cms_entry(message: types.Message, session: AsyncSession):
 async def admin_banners_cmd(message: types.Message):
     await message.answer("Выберите страницу:", reply_markup=kb_admin_banners())
 
-@admin_cms_router.message(F.text == "Баннеры")
+@admin_cms_router.message(F.text == "Страницы")
 async def admin_banners_button(message: types.Message):
     await message.answer("Выберите страницу:", reply_markup=kb_admin_banners())
 

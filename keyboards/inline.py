@@ -891,7 +891,7 @@ def kb_admin_banner_card(page: str) -> types.InlineKeyboardMarkup:
 
     kb.row(
         InlineKeyboardButton(
-            text="⬅️ К баннерам",
+            text="⬅️ К страницам",
             callback_data=BannerAdminCB(action="list").pack(),
         ),
         InlineKeyboardButton(
