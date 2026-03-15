@@ -11,7 +11,7 @@ from common.bot_cmds_list import private_commands
 from common.capabilities import caps
 from common.debug_bot import DebugBot
 from common.logging import setup_logging
-from config import settings
+from config import settings, validate_startup_preflight
 from database.engine import close_engine, session_maker
 from handlers.admin_cms import admin_cms_router
 from handlers.errors import router as errors_router
@@ -80,6 +80,7 @@ async def run_smoke() -> None:
 
 async def main(smoke: bool = False) -> None:
     setup_logging(settings.LOG_LEVEL)
+    validate_startup_preflight()
 
     if smoke:
         await run_smoke()
