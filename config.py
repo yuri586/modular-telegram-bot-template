@@ -101,3 +101,9 @@ class Settings:
 
 
 settings = Settings()
+
+def validate_startup_preflight() -> None:
+    if settings.ENABLE_BOOKING and not settings.ADMIN_IDS:
+        raise RuntimeError(
+            "Booking launch preflight failed: ENABLE_BOOKING=1 requires ADMIN_IDS to be configured."
+        )
