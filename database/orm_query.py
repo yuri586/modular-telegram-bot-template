@@ -1,7 +1,7 @@
 # database/orm_query.py
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import date, time
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, cast
 
@@ -10,6 +10,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from common.booking_time import booking_now, booking_slot_dt
 from database.models import (
     Banner,
     Booking,
@@ -559,10 +560,12 @@ async def orm_get_bookings_page(
     )
     if statuses is not None:
         stmt = stmt.where(Booking.status.in_(statuses))
+
+    today = booking_now().date()
     if day_mode == 0:
-        stmt = stmt.where(TimeSlot.day >= date.today())
+        stmt = stmt.where(TimeSlot.day >= today)
     elif day_mode == 1:
-        stmt = stmt.where(TimeSlot.day < date.today())
+        stmt = stmt.where(TimeSlot.day < today)
 
     return await paginate(session, stmt, page=page, per_page=per_page)
 
@@ -793,8 +796,9 @@ async def orm_get_timeslots_page(
 ) -> Page[TimeSlot]:
     stmt = select(TimeSlot).where(TimeSlot.service_id == service_id)
 
-    today = date.today()
-    now_time = datetime.now().time()
+    now = booking_now()
+    today = now.date()
+    now_time = now.time()
 
     if mode == 0:
         stmt = stmt.where(
@@ -860,11 +864,12 @@ async def orm_add_timeslots_bulk(
     duplicate_times: list[time] = []
     past_times: list[time] = []
 
-    now = datetime.now()
+    now = booking_now()
+    today = now.date()
 
     filtered_times: list[time] = []
     for slot_time in unique_times:
-        if day == date.today() and datetime.combine(day, slot_time) < now:
+        if day == today and booking_slot_dt(day, slot_time) < now:
             past_times.append(slot_time)
             continue
         filtered_times.append(slot_time)
@@ -918,8 +923,9 @@ async def orm_get_timeslots_days(
     include_inactive: bool = False,
     include_booked: bool = False,
 ) -> list[date]:
-    today = date.today()
-    now_time = datetime.now().time()
+    now = booking_now()
+    today = now.date()
+    now_time = now.time()
 
     stmt = select(TimeSlot.day).where(TimeSlot.service_id == service_id)
 
@@ -961,11 +967,14 @@ async def orm_get_timeslots_by_day(
     if not include_booked:
         stmt = stmt.where(TimeSlot.is_booked == False)  # noqa: E712
 
-    if day < date.today():
+    now = booking_now()
+    today = now.date()
+
+    if day < today:
         return []
 
-    if day == date.today():
-        stmt = stmt.where(TimeSlot.start_time >= datetime.now().time())
+    if day == today:
+        stmt = stmt.where(TimeSlot.start_time >= now.time())
 
     stmt = stmt.order_by(TimeSlot.start_time.asc())
     res = await session.execute(stmt)

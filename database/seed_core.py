@@ -7,6 +7,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from common.booking_time import booking_today
 from database.models import Banner, ContentItem, Section, Service, TimeSlot
 
 
@@ -207,7 +208,7 @@ async def seed_from_content(
 
     # 5) timeslots (для booking)
     slot_time_values = [_parse_hhmm(value) for value in slot_times]
-    today = date.today()
+    today = booking_today()
 
     for service in seeded_services:
         for offset in range(int(slot_days_ahead)):

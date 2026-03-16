@@ -9,6 +9,7 @@ from datetime import date, datetime, time
 import pytest
 from sqlalchemy import select
 
+import database.orm_query as orm_query
 from database.models import Service, TimeSlot
 from database.orm_query import orm_add_timeslots_bulk
 from plugins.booking.handlers_admin_timeslots import (
@@ -115,44 +116,35 @@ async def test_orm_add_timeslots_bulk_creates_and_skips_duplicates(session):
 
 
 @pytest.mark.asyncio
-async def test_orm_add_timeslots_bulk_filters_past_times_for_today(session):
+async def test_orm_add_timeslots_bulk_filters_past_times_for_today(session, monkeypatch):
     service = Service(title="Today bulk service", description=None, price=None, is_active=True)
     session.add(service)
     await session.commit()
     await session.refresh(service)
 
-    now = datetime.now()
+    fixed_now = datetime(2026, 3, 20, 15, 0)
+    monkeypatch.setattr(orm_query, "booking_now", lambda: fixed_now)
 
-    if now.hour == 23 and now.minute == 59:
-        pytest.skip("Слишком близко к полуночи для стабильного теста")
-
-    if now.hour == 0 and now.minute == 0:
-        pytest.skip("Слишком близко к полуночи для стабильного теста")
-
-    past_time = time(0, 0)
-    if now.hour == 0 and now.minute > 0:
-        past_time = time(0, 0)
-
-    future_time = time(23, 59)
-    if now.hour == 23 and now.minute >= 59:
-        pytest.skip("Нет гарантированного будущего времени в текущих сутках")
+    past_time = time(14, 0)
+    future_time = time(16, 0)
+    target_day = fixed_now.date()
 
     created_times, duplicate_times, past_times = await orm_add_timeslots_bulk(
         session,
         service_id=service.id,
-        day=date.today(),
+        day=target_day,
         times=[past_time, future_time],
     )
 
     assert duplicate_times == []
-    assert future_time in created_times
-    assert past_time in past_times
+    assert created_times == [future_time]
+    assert past_times == [past_time]
 
     result = await session.execute(
         select(TimeSlot)
         .where(
             TimeSlot.service_id == service.id,
-            TimeSlot.day == date.today(),
+            TimeSlot.day == target_day,
         )
         .order_by(TimeSlot.start_time.asc())
     )
