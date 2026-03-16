@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import load_dotenv
 
@@ -66,6 +67,19 @@ def env_choice(name: str, allowed: set[str], default: str) -> str:
 
     return value
 
+def env_timezone(name: str, default: str) -> str:
+    value = os.getenv(name, default).strip()
+
+    try:
+        ZoneInfo(value)
+    except ZoneInfoNotFoundError as e:
+        raise RuntimeError(
+            f"Environment variable '{name}' must be a valid IANA timezone, "
+            "for example: UTC, Europe/Riga, Europe/Moscow"
+        ) from e
+
+    return value
+
 
 class Settings:
     TOKEN: str = get_required_env("TOKEN")
@@ -98,6 +112,7 @@ class Settings:
     SEED_DEMO: bool = env_bool("SEED_DEMO", "0")
     LOG_LEVEL: str = env_choice("LOG_LEVEL", LOG_LEVELS, "INFO")
 
+    BOOKING_TIMEZONE: str = env_timezone("BOOKING_TIMEZONE", "UTC")
 
 
 settings = Settings()

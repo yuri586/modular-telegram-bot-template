@@ -11,6 +11,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from common.booking_time import booking_now, booking_slot_dt, booking_today
 from database.orm_query import (
     orm_add_timeslot,
     orm_add_timeslots_bulk,
@@ -91,7 +92,7 @@ def _parse_time_text(raw: str) -> time | None:
 
 
 def _slot_in_past(day: date, start_time: time) -> bool:
-    return datetime.combine(day, start_time) < datetime.now()
+    return booking_slot_dt(day, start_time) < booking_now()
 
 def _old_slot_datetime_from_state(data: dict) -> datetime | None:
     try:
@@ -613,7 +614,7 @@ async def slot_back(message: types.Message, state: FSMContext, session: AsyncSes
         old_day = str(data.get("old_day", ""))
         old_time = str(data.get("old_time", ""))
         old_dt = _old_slot_datetime_from_state(data)
-        old_is_past = old_dt is not None and old_dt < datetime.now()
+        old_is_past = old_dt is not None and old_dt < booking_now()
 
         hint = (
             "/отмена — выйти."
@@ -822,7 +823,7 @@ async def slots_callbacks(
             await call.answer("Услуга не найдена", show_alert=True)
             return
 
-        target_day = date.today()
+        target_day = booking_now().date()
 
         if action == "add_tomorrow":
             target_day = target_day + timedelta(days=1)
@@ -1160,7 +1161,7 @@ async def bulk_range_start(message: types.Message, state: FSMContext):
         )
         return
 
-    if start < date.today():
+    if start < booking_now().date():
         await message.answer(
             "Дата начала не может быть в прошлом.\n\n"
             "Шаг 1/4\n"
@@ -1294,7 +1295,7 @@ async def copy_day_target_step(
         )
         return
 
-    if target < date.today():
+    if target < booking_now().date():
         await message.answer(
             "Дата назначения не может быть в прошлом.",
             reply_markup=FSM_FORM_KB,
@@ -1455,7 +1456,7 @@ async def add_slot_day_step(message: types.Message, state: FSMContext):
     if not day:
         await message.answer("Неверная дата. Формат: YYYY-MM-DD. Пример: 2026-03-01", reply_markup=FSM_FORM_KB)
         return
-    if day < date.today():
+    if day < booking_now().date():
         await message.answer("Нельзя создать слот в прошлом. Введи актуальную дату.", reply_markup=FSM_FORM_KB)
         return
 
@@ -1519,7 +1520,7 @@ async def bulk_add_slot_day_step(message: types.Message, state: FSMContext):
         )
         return
 
-    if day < date.today():
+    if day < booking_today():
         await message.answer(
             "Нельзя создать слоты в прошлом. Введи актуальную дату.",
             reply_markup=FSM_FORM_KB,
@@ -1606,7 +1607,7 @@ async def edit_slot_day_step(message: types.Message, state: FSMContext):
     old_dt = _old_slot_datetime_from_state(data)
 
     if raw == ".":
-        if old_dt and old_dt < datetime.now():
+        if old_dt and old_dt < booking_now():
             await message.answer(
                 "Старую дату оставить нельзя: текущий слот уже в прошлом.\n"
                 "Введи новую дату в формате YYYY-MM-DD.", reply_markup=FSM_FORM_KB
@@ -1621,7 +1622,7 @@ async def edit_slot_day_step(message: types.Message, state: FSMContext):
 
         day = parsed_day
 
-        if day < date.today():
+        if day < booking_now().date():
             await message.answer("Нельзя поставить дату в прошлом.", reply_markup=FSM_FORM_KB)
             return
 

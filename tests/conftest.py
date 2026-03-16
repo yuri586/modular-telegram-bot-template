@@ -15,6 +15,7 @@ os.environ.setdefault("ADMIN_IDS", "1")
 os.environ.setdefault("DEMO_PROFILE", "photographer")
 os.environ.setdefault("ENV", "dev")
 os.environ.setdefault("LOG_LEVEL", "INFO")
+os.environ.setdefault("BOOKING_TIMEZONE", "UTC")
 
 os.environ.setdefault("ENABLE_BOOKING", "0")
 os.environ.setdefault("ENABLE_SHOP", "0")
