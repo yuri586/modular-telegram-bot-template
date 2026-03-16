@@ -1614,10 +1614,13 @@ async def edit_slot_day_step(message: types.Message, state: FSMContext):
             return
         day = date.fromisoformat(str(data["old_day"]))
     else:
-        day = _parse_day_text(raw)
-        if not day:
-            await message.answer("Неверная дата. Формат: YYYY-MM-DD или '.'", reply_markup=FSM_FORM_KB)
+        parsed_day = _parse_day_text(raw)
+        if parsed_day is None:
+            await message.answer("Введите корректную дату в формате ДД.ММ.ГГГГ.", reply_markup=FSM_FORM_KB)
             return
+
+        day = parsed_day
+
         if day < date.today():
             await message.answer("Нельзя поставить дату в прошлом.", reply_markup=FSM_FORM_KB)
             return

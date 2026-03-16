@@ -1006,7 +1006,7 @@ async def add_item_title(message: types.Message, state: FSMContext):
 
 @admin_cms_router.message(AddItem.body, F.text)
 async def add_item_body(message: types.Message, state: FSMContext):
-    body = (message.text or "").strip()
+    body: str | None = (message.text or "").strip()
     if body == ".":
         body = None
     await state.update_data(body=body)
