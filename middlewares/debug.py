@@ -4,13 +4,25 @@
 from pprint import pprint
 
 from aiogram import BaseMiddleware
-from aiogram.types import Update
+from aiogram.types import TelegramObject, Update
 
 from config import settings
 
 
 class DebugUpdateMiddleware(BaseMiddleware):
-    async def __call__(self, handler, event: Update, data):
+    async def __call__(self, handler, event: TelegramObject, data):
+        if not isinstance(event, Update):
+            return await handler(event, data)
+
+        update = event
+
+        msg = (
+            update.message
+            or update.edited_message
+            or update.channel_post
+            or update.edited_channel_post
+        )
+
         
         # если дебаг выключен — ничего не печатаем
         if not settings.DEBUG or not settings.DEBUG_INCOMING:

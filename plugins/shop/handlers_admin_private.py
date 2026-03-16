@@ -342,7 +342,31 @@ async def _save_product(
             await orm_update_product(session, int(edit_id), payload)
             await message.answer("✅ Товар успешно обновлён.", reply_markup=SHOP_KB)
         else:
-            await orm_add_product(session, **payload)
+            title_raw = payload.get("title")
+            description_raw = payload.get("description")
+            price_raw = payload.get("price")
+            photo_raw = payload.get("photo")
+
+            if not isinstance(title_raw, str) or not title_raw.strip():
+                await message.answer("Ошибка: отсутствует корректный title.", reply_markup=SHOP_KB)
+                return
+
+            if price_raw is None:
+                await message.answer("Ошибка: отсутствует price.", reply_markup=SHOP_KB)
+                return
+
+            title: str = title_raw
+            description: str | None = description_raw if isinstance(description_raw, str) else None
+            photo_value: str | None = photo_raw if isinstance(photo_raw, str) else None
+            price = price_raw
+
+            await orm_add_product(
+                session,
+                title=title,
+                description=description,
+                price=price,
+                photo=photo_value,
+            )
             await message.answer("✅ Товар успешно добавлен.", reply_markup=SHOP_KB)
 
     except Exception:

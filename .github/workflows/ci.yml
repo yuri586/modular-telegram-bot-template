@@ -24,6 +24,9 @@ jobs:
 
       - name: Lint (ruff)
         run: ruff check .
+      
+      - name: Type Check (mypy)
+        run: mypy app.py common config.py database handlers keyboards middlewares plugins utils tests
 
       - name: Apply Migrations
         run: alembic upgrade head

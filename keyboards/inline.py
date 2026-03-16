@@ -259,7 +259,7 @@ def kb_admin_timeslots(service_id: int, page: Page[TimeSlot], *, mode: int) -> t
             callback_data=ServiceAdminCB(action="list", show=1).pack(),
         ),
     )
-    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+    return kb.as_markup()
 
 def kb_admin_timeslot_card(
     service_id: int,
@@ -297,7 +297,7 @@ def kb_admin_timeslot_card(
         InlineKeyboardButton(text="⬅️ К списку", callback_data=SlotAdminCB(action="list", service=service_id, p=p, mode=mode).pack()),
     )
 
-    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+    return kb.as_markup()
 
 
 def kb_admin_timeslot_purge_confirm(service_id: int, slot_id: int, *, p: int, mode: int) -> types.InlineKeyboardMarkup:
@@ -320,7 +320,7 @@ def kb_admin_timeslot_purge_confirm(service_id: int, slot_id: int, *, p: int, mo
             callback_data=SlotAdminCB(action="list", service=service_id, p=p, mode=mode).pack(),
         )
     )
-    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+    return kb.as_markup()
 
 
 def kb_admin_sections(sections: list[Section]) -> types.InlineKeyboardMarkup:
@@ -382,7 +382,7 @@ def kb_admin_section_card(section_id: int) -> types.InlineKeyboardMarkup:
         ),
     )
 
-    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+    return kb.as_markup()
 
 def _mode_title(mode: int) -> str:
     return {0: "✅ Активные", 1: "🙈 Скрытые", 2: "📦 Все"}.get(mode, "✅ Активные")
@@ -439,7 +439,7 @@ def kb_admin_items(section_id: int, page: Page[ContentItem], *, mode: int) -> ty
         InlineKeyboardButton(text="🏠 В админ-меню", callback_data=AdminCB(action="home").pack()),
     )
 
-    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+    return kb.as_markup()
 
 
 def kb_admin_item_card(section_id: int, item_id: int, p: int, *, is_active: bool, mode: int) -> types.InlineKeyboardMarkup:
@@ -554,7 +554,7 @@ def kb_booking_success(labels: Mapping[str, str]) -> types.InlineKeyboardMarkup:
             callback_data=MenuCB(level=0, page="main").pack(),
         ),
     )
-    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+    return kb.as_markup()
 
 
 def kb_booking_resume(labels: Mapping[str, str]) -> types.InlineKeyboardMarkup:
@@ -569,7 +569,7 @@ def kb_booking_resume(labels: Mapping[str, str]) -> types.InlineKeyboardMarkup:
             callback_data=MenuCB(level=0, page="main").pack(),
         ),
     )
-    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+    return kb.as_markup()
 
 
 def kb_booking_empty(labels: Mapping[str, str]) -> types.InlineKeyboardMarkup:
@@ -580,7 +580,7 @@ def kb_booking_empty(labels: Mapping[str, str]) -> types.InlineKeyboardMarkup:
             callback_data=MenuCB(level=0, page="main").pack(),
         )
     )
-    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+    return kb.as_markup()
 
 
 def _booking_title(booking: Booking) -> str:
@@ -607,7 +607,7 @@ def kb_booking_my_list(bookings: list[Booking], labels: Mapping[str, str]) -> ty
         InlineKeyboardButton(text="📅 Новая запись", callback_data=BookingCB(action="services").pack()),
         InlineKeyboardButton(text=labels["home_main"], callback_data=MenuCB(level=0, page="main").pack()),
     )
-    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+    return kb.as_markup()
 
 
 def kb_booking_my_card(booking_id: int, labels: Mapping[str, str]) -> types.InlineKeyboardMarkup:
@@ -622,7 +622,7 @@ def kb_booking_my_card(booking_id: int, labels: Mapping[str, str]) -> types.Inli
         InlineKeyboardButton(text=labels["to_my_bookings"], callback_data=BookingCB(action="my").pack()),
         InlineKeyboardButton(text=labels["home_main"], callback_data=MenuCB(level=0, page="main").pack()),
     )
-    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+    return kb.as_markup()
 
 
 
@@ -705,7 +705,7 @@ def kb_service_admin_card(service_id: int, *, is_active: bool, show: int) -> typ
         )
     )
 
-    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+    return kb.as_markup()
 
 
 def kb_service_admin_purge_confirm(service_id: int, *, show: int) -> types.InlineKeyboardMarkup:
@@ -728,7 +728,7 @@ def kb_service_admin_purge_confirm(service_id: int, *, show: int) -> types.Inlin
             callback_data=ServiceAdminCB(action="list", show=show).pack(),
         )
     )
-    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+    return kb.as_markup()
 
 
 
@@ -810,7 +810,7 @@ def kb_admin_bookings(page: Page[Booking], *, mode: int, day_mode: int) -> types
         kb.row(*nav)
 
     kb.row(InlineKeyboardButton(text="🏠 В админ-меню", callback_data=BookingAdminCB(action="home").pack()))
-    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+    return kb.as_markup()
 
 
 def kb_admin_booking_card(booking_id: int, *, status: str, p: int, mode: int, day_mode: int) -> types.InlineKeyboardMarkup:
@@ -845,7 +845,7 @@ def kb_admin_booking_card(booking_id: int, *, status: str, p: int, mode: int, da
         InlineKeyboardButton(text="🏠 В админ-меню", callback_data=BookingAdminCB(action="home").pack()),
     )
 
-    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+    return kb.as_markup()
 
 
 def kb_admin_banners() -> types.InlineKeyboardMarkup:
@@ -900,4 +900,4 @@ def kb_admin_banner_card(page: str) -> types.InlineKeyboardMarkup:
         ),
     )
 
-    return cast(types.InlineKeyboardMarkup, kb.as_markup())
+    return kb.as_markup()

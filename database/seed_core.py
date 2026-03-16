@@ -176,9 +176,11 @@ async def seed_from_content(
 
     # 3) items (section -> list[items])
     for section_title, raw_items in items.items():
-        section = sections_by_title.get(section_title)
-        if section is None:
+        section_obj = sections_by_title.get(section_title)
+        if section_obj is None:
             continue
+
+        section = section_obj
 
         for raw_item in raw_items:
             await _upsert_item(
