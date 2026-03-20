@@ -71,7 +71,15 @@ def test_parse_bulk_times_input_dedup_and_sort():
 
 
 @pytest.mark.asyncio
-async def test_orm_add_timeslots_bulk_creates_and_skips_duplicates(session):
+async def test_orm_add_timeslots_bulk_creates_and_skips_duplicates(session, monkeypatch):
+    import database.orm_query as orm_query
+
+    monkeypatch.setattr(
+        orm_query,
+        "booking_now",
+        lambda: datetime(2026, 3, 19, 9, 0),
+    )
+
     service = Service(title="Bulk test service", description=None, price=None, is_active=True)
     session.add(service)
     await session.commit()
