@@ -214,10 +214,6 @@ async def seed_from_content(
         for offset in range(int(slot_days_ahead)):
             day = today + timedelta(days=offset)
 
-            # (оставляю твоё правило: пропустить понедельник)
-            if day.weekday() == 0:
-                continue
-
             for start_time in slot_time_values:
                 await _upsert_timeslot(
                     session,
