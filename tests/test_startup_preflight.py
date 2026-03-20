@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 import config
+import database.seed as database_seed
 from database.orm_query import orm_add_service, orm_has_seeded_profile_data
 
 
@@ -51,3 +52,59 @@ async def test_seed_demo_guard_detects_existing_profile_data(session):
 
     has_data = await orm_has_seeded_profile_data(session)
     assert has_data is True
+
+
+class _FakeProfile:
+    slug = "test-profile"
+
+    def __init__(self) -> None:
+        self.seed_called = False
+
+    async def seed(self, session) -> None:
+        self.seed_called = True
+
+
+class _SessionCtx:
+    def __init__(self, session):
+        self._session = session
+
+    async def __aenter__(self):
+        return self._session
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+
+@pytest.mark.asyncio
+async def test_cli_seed_allows_empty_db(session, monkeypatch):
+    profile = _FakeProfile()
+
+    monkeypatch.setattr(database_seed, "get_profile", lambda slug: profile)
+    monkeypatch.setattr(database_seed, "session_maker", lambda: _SessionCtx(session))
+
+    await database_seed.seed()
+
+    assert profile.seed_called is True
+
+
+@pytest.mark.asyncio
+async def test_cli_seed_blocks_non_empty_db(session, monkeypatch):
+    profile = _FakeProfile()
+
+    await orm_add_service(
+        session,
+        title="Тестовая услуга",
+        description=None,
+        price=None,
+    )
+
+    monkeypatch.setattr(database_seed, "get_profile", lambda slug: profile)
+    monkeypatch.setattr(database_seed, "session_maker", lambda: _SessionCtx(session))
+
+    with pytest.raises(
+        RuntimeError,
+        match="Demo seed requires an empty DB. One profile = one DB. Use a fresh DB_URL for another profile.",
+    ):
+        await database_seed.seed()
+
+    assert profile.seed_called is False
