@@ -16,6 +16,9 @@ from keyboards.inline import get_inline_buttons, kb_items_list, kb_level0, kb_se
 
 _REGISTERED = False
 
+def _menu_msg(key: str, default: str) -> str:
+    return ui_msg(key, default)
+
 async def render_banner(
     msg: types.Message,
     session: AsyncSession,
@@ -120,7 +123,7 @@ async def _render_menu_screen(
 async def _menu_banner(call: types.CallbackQuery, msg: types.Message, data: MenuCB, session: AsyncSession) -> None:
     ok = await render_banner(msg, session, page=data.page, edit=True)
     if not ok:
-        await call.answer("Страница не найдена", show_alert=True)
+        await call.answer(_menu_msg("page_not_found", "Страница не найдена"), show_alert=True)
         return
     await call.answer()
 
@@ -155,7 +158,7 @@ async def menu_section_items(
 
     section_id = data.section
     if not section_id:
-        await call.answer("Не выбран раздел.", show_alert=True)
+        await call.answer(_menu_msg("section_missing", "Не выбран раздел."), show_alert=True)
         return
 
     page_num = data.p or 1
@@ -168,7 +171,10 @@ async def menu_section_items(
 
     # 1) пусто
     if not page.items:
-        text = f"В разделе «{section_title}» пока нет материалов."
+        text = _menu_msg(
+            "section_empty",
+            "В разделе «{section_title}» пока нет материалов.",
+        ).format(section_title=section_title)
         kb = get_inline_buttons(
             btns={
                 labels["to_sections"]: MenuCB(level=1, page="sections").pack(),
@@ -216,12 +222,15 @@ async def menu_item_card(
     page_num = data.p or 1
 
     if not section_id or not item_id:
-        await call.answer("Нет данных item/section", show_alert=True)
+        await call.answer(
+            _menu_msg("item_or_section_missing", "Нет данных item/section"),
+            show_alert=True,
+        )
         return
 
     item = await orm_get_item(session, item_id)
     if not item:
-        await call.answer("Элемент не найден", show_alert=True)
+        await call.answer(_menu_msg("item_not_found", "Элемент не найден"), show_alert=True)
         return
 
     # клавиатура карточки
