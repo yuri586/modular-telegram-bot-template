@@ -5,7 +5,7 @@ from datetime import date, time
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, cast
 
-from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy import and_, delete, exists, func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -435,6 +435,23 @@ async def orm_toggle_item_active(session: AsyncSession, item_id: int) -> None:
     item.is_active = not item.is_active
     await session.commit()
 
+async def orm_has_seeded_profile_data(session: AsyncSession) -> bool:
+    checks = (
+        exists(select(Banner.id)),
+        exists(select(Section.id)),
+        exists(select(ContentItem.id)),
+        exists(select(Service.id)),
+        exists(select(TimeSlot.id)),
+        exists(select(Booking.id)),
+        exists(select(LeadRequest.id)),
+    )
+
+    for stmt in checks:
+        found = await session.scalar(select(stmt))
+        if found:
+            return True
+
+    return False
 # -----------------------------
 # BOOKING
 # -----------------------------

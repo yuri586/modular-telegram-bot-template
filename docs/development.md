@@ -227,6 +227,10 @@ alembic upgrade head
 
 alembic revision -m "describe change"
 Seed demo-данных
+Важно:
+- `SEED_DEMO=1` использовать только для пустой БД.
+- Один profile = одна БД.
+- Для другого profile используй новый `DB_URL` / новую БД.
 python -m database.seed
 Проверка синтаксиса
 python -m compileall -q .

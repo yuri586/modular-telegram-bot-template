@@ -13,6 +13,7 @@ from common.debug_bot import DebugBot
 from common.logging import setup_logging
 from config import settings, validate_startup_preflight
 from database.engine import close_engine, session_maker
+from database.orm_query import orm_has_seeded_profile_data
 from handlers.admin_cms import admin_cms_router
 from handlers.errors import router as errors_router
 from handlers.menu_routes import register_menu_routes
@@ -58,6 +59,14 @@ async def run_startup() -> None:
 
     if settings.SEED_DEMO:
         async with session_maker() as session:
+            has_existing_data = await orm_has_seeded_profile_data(session)
+            if has_existing_data:
+                raise RuntimeError(
+                    "SEED_DEMO=1 requires an empty DB. "
+                    "One profile = one DB. "
+                    "Use a fresh DB_URL for another profile."
+                )
+
             await profile.seed(session)
 
 
