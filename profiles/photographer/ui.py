@@ -8,6 +8,11 @@ ui = ProfileUI(
     messages={
         "welcome": "Добро пожаловать! Выбирай разделы и смотри работы.",
         "sections_title": "📚 Разделы:",
+        "page_not_found": "Страница не найдена",
+        "section_missing": "Не выбран раздел.",
+        "section_empty": "В разделе «{section_title}» пока нет материалов.",
+        "item_or_section_missing": "Нет данных item/section",
+        "item_not_found": "Элемент не найден",
     },
     titles={
         "main": "📸 Фотограф",
