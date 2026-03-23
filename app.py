@@ -7,7 +7,7 @@ from aiogram import Dispatcher, types
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
-from common.bot_cmds_list import private_commands
+from common.bot_cmds_list import admin_private_commands, user_private_commands
 from common.capabilities import caps
 from common.debug_bot import DebugBot
 from common.logging import setup_logging
@@ -111,9 +111,17 @@ async def main(smoke: bool = False) -> None:
     await bot.delete_webhook(drop_pending_updates=True)
 
     await bot.set_my_commands(
-        commands=private_commands(c),
+        commands=user_private_commands(c),
         scope=types.BotCommandScopeAllPrivateChats(),
     )
+
+    if settings.ADMIN_IDS:
+        admin_commands = admin_private_commands(c)
+        for admin_id in settings.ADMIN_IDS:
+            await bot.set_my_commands(
+                commands=admin_commands,
+                scope=types.BotCommandScopeChat(chat_id=admin_id),
+            )
 
     await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
 

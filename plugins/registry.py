@@ -15,6 +15,17 @@ PLUGINS: list[PluginCapabilities] = [
     shop_plugin,
 ]
 
+def _plugin_user_commands(plugin: PluginCapabilities) -> list[BotCommand]:
+    return [*plugin.get_commands(), *plugin.get_user_commands()]
+
+
+def _plugin_admin_commands(plugin: PluginCapabilities) -> list[BotCommand]:
+    return list(plugin.get_admin_commands())
+
+
+def _plugin_all_commands(plugin: PluginCapabilities) -> list[BotCommand]:
+    return [*_plugin_user_commands(plugin), *_plugin_admin_commands(plugin)]
+
 def _raise_duplicate(kind: str, value: str, plugin_name: str) -> None:
     raise RuntimeError(
         f"Plugin registry conflict: duplicate {kind} '{value}' from plugin '{plugin_name}'"
@@ -25,7 +36,7 @@ def _validate_unique_commands(plugins: list[PluginCapabilities]) -> None:
     seen: dict[str, str] = {}
 
     for plugin in plugins:
-        for command in plugin.get_commands():
+        for command in _plugin_all_commands(plugin):
             if command.command in seen:
                 _raise_duplicate("command", command.command, plugin.name)
             seen[command.command] = plugin.name
@@ -72,9 +83,27 @@ def load_enabled_plugin_commands(caps: Caps) -> list[BotCommand]:
 
     commands: list[BotCommand] = []
     for plugin in plugins:
-        commands.extend(plugin.get_commands())
+        commands.extend(_plugin_all_commands(plugin))
     return commands
 
+def load_enabled_plugin_user_commands(caps: Caps) -> list[BotCommand]:
+    plugins = load_enabled_plugins(caps)
+    _validate_unique_commands(plugins)
+
+    commands: list[BotCommand] = []
+    for plugin in plugins:
+        commands.extend(_plugin_user_commands(plugin))
+    return commands
+
+
+def load_enabled_plugin_admin_commands(caps: Caps) -> list[BotCommand]:
+    plugins = load_enabled_plugins(caps)
+    _validate_unique_commands(plugins)
+
+    commands: list[BotCommand] = []
+    for plugin in plugins:
+        commands.extend(_plugin_admin_commands(plugin))
+    return commands
 
 def load_enabled_plugin_admin_buttons(caps: Caps) -> list[str]:
     plugins = load_enabled_plugins(caps)

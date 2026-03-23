@@ -26,10 +26,15 @@ def _routers() -> list[Router]:
     ]
 
 
-def _commands() -> list[BotCommand]:
+def _user_commands() -> list[BotCommand]:
     return [
         BotCommand(command="booking", description="Записаться"),
         BotCommand(command="mybookings", description="Мои записи"),
+    ]
+
+
+def _admin_commands() -> list[BotCommand]:
+    return [
         BotCommand(command="bookings", description="Записи (админ)"),
     ]
 
@@ -49,7 +54,8 @@ plugin = PluginCapabilities(
     name="booking",
     is_enabled=_enabled,
     get_routers=_routers,
-    get_commands=_commands,
+    get_user_commands=_user_commands,
+    get_admin_commands=_admin_commands,
     get_admin_buttons=_admin_buttons,
     get_menu_buttons=_menu_buttons,
 )
