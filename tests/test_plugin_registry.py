@@ -21,12 +21,14 @@ from plugins.registry import (
 def _caps(
     *,
     booking: bool = False,
+    leads: bool = False,
     groups: bool = False,
     shop: bool = False,
     debug_mw: bool = False,
 ) -> Caps:
     return Caps(
         booking=booking,
+        leads=leads,
         groups=groups,
         shop=shop,
         debug_mw=debug_mw,
@@ -248,3 +250,18 @@ def test_load_enabled_plugin_menu_buttons_raises_on_duplicate_text(monkeypatch):
 
     with pytest.raises(RuntimeError, match="duplicate menu button '📅 Записаться'"):
         load_enabled_plugin_menu_buttons(c)
+
+def test_load_enabled_plugins_leads_only():
+    c = _caps(leads=True)
+
+    plugins = load_enabled_plugins(c)
+
+    assert [plugin.name for plugin in plugins] == ["leads"]
+
+
+def test_load_enabled_plugin_menu_buttons_leads_enabled():
+    c = _caps(leads=True)
+
+    buttons = load_enabled_plugin_menu_buttons(c)
+
+    assert [text for text, _ in buttons] == ["📝 Оставить заявку"]
