@@ -102,6 +102,7 @@ class Settings:
     ENABLE_GROUPS: bool = env_bool("ENABLE_GROUPS", "0") or env_bool("ENABLE_PLUGIN_GROUPS", "0")
     ENABLE_SHOP: bool = env_bool("ENABLE_SHOP", "0") or env_bool("ENABLE_PLUGIN_SHOP", "0")
     ENABLE_BOOKING: bool = env_bool("ENABLE_BOOKING", "0")
+    ENABLE_LEADS: bool = env_bool("ENABLE_LEADS", "0")
 
     # обратная совместимость
     ENABLE_PLUGIN_SHOP: bool = ENABLE_SHOP

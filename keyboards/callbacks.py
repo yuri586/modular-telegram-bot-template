@@ -52,3 +52,7 @@ class BookingAdminCB(CallbackData, prefix="abk"):
 class BannerAdminCB(CallbackData, prefix="bnr"):
     action: str
     page: str | None = None
+
+class LeadCB(CallbackData, prefix="lead"):
+    action: str
+    request_type: str | None = None

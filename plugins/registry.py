@@ -7,10 +7,12 @@ from common.capabilities import Caps
 from plugins.booking.plugin import plugin as booking_plugin
 from plugins.contracts import PluginCapabilities
 from plugins.groups.plugin import plugin as groups_plugin
+from plugins.leads.plugin import plugin as leads_plugin
 from plugins.shop.plugin import plugin as shop_plugin
 
 PLUGINS: list[PluginCapabilities] = [
     booking_plugin,
+    leads_plugin,
     groups_plugin,
     shop_plugin,
 ]

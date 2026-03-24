@@ -15,6 +15,7 @@ from keyboards.callbacks import (
     BannerAdminCB,
     BookingAdminCB,
     BookingCB,
+    LeadCB,
     MenuCB,
     ServiceAdminCB,
     SlotAdminCB,
@@ -144,6 +145,65 @@ def kb_items_list(
 
     return cast(types.InlineKeyboardMarkup, keyboard.adjust(1).as_markup())
 
+def kb_lead_request_types(options: list[tuple[str, str]]) -> types.InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+
+    for text, value in options:
+        kb.add(
+            InlineKeyboardButton(
+                text=text,
+                callback_data=LeadCB(action="type", request_type=value).pack(),
+            )
+        )
+
+    kb.row(
+        InlineKeyboardButton(
+            text="🏠 На главную",
+            callback_data=MenuCB(level=0, page="main").pack(),
+        )
+    )
+
+    return cast(types.InlineKeyboardMarkup, kb.adjust(2).as_markup())
+
+
+def kb_lead_confirm() -> types.InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+
+    kb.row(
+        InlineKeyboardButton(
+            text="✅ Отправить",
+            callback_data=LeadCB(action="send").pack(),
+        )
+    )
+    kb.row(
+        InlineKeyboardButton(
+            text="🔁 Заполнить заново",
+            callback_data=LeadCB(action="restart").pack(),
+        ),
+        InlineKeyboardButton(
+            text="❌ Отмена",
+            callback_data=LeadCB(action="cancel").pack(),
+        ),
+    )
+
+    return kb.as_markup()
+
+
+def kb_lead_success() -> types.InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+
+    kb.row(
+        InlineKeyboardButton(
+            text="📝 Оставить заявку",
+            callback_data=LeadCB(action="start").pack(),
+        ),
+        InlineKeyboardButton(
+            text="🏠 На главную",
+            callback_data=MenuCB(level=0, page="main").pack(),
+        ),
+    )
+
+    return kb.as_markup()
 
 # ----------------------------
 # ADMIN CMS CALLBACKS
