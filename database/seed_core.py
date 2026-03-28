@@ -150,9 +150,9 @@ async def seed_from_content(
     banners: dict[str, dict[str, str | None]],
     sections: list[dict[str, str | None]],
     items: dict[str, list[dict[str, str | int | None]]],
-    services: list[dict[str, str | None]],
-    slot_times: tuple[str, ...],
-    slot_days_ahead: int,
+    services: list[dict[str, str | None]] | None = None,
+    slot_times: tuple[str, ...] = (),
+    slot_days_ahead: int = 0,
 ) -> None:
     # 1) banners
     for name, payload in banners.items():
@@ -193,9 +193,9 @@ async def seed_from_content(
                 sort_order=int(raw_item.get("sort_order", 0) or 0),
             )
 
-    # 4) services
+    # 4) optional services
     seeded_services: list[Service] = []
-    for raw_service in services:
+    for raw_service in services or []:
         price_raw = raw_service.get("price")
         price = Decimal(str(price_raw)) if price_raw else None
         service = await _upsert_service(
@@ -206,20 +206,21 @@ async def seed_from_content(
         )
         seeded_services.append(service)
 
-    # 5) timeslots (для booking)
-    slot_time_values = [_parse_hhmm(value) for value in slot_times]
-    today = booking_today()
+    # 5) optional timeslots (booking-only profiles)
+    if seeded_services and slot_times and slot_days_ahead > 0:
+        slot_time_values = [_parse_hhmm(value) for value in slot_times]
+        today = booking_today()
 
-    for service in seeded_services:
-        for offset in range(int(slot_days_ahead)):
-            day = today + timedelta(days=offset)
+        for service in seeded_services:
+            for offset in range(int(slot_days_ahead)):
+                day = today + timedelta(days=offset)
 
-            for start_time in slot_time_values:
-                await _upsert_timeslot(
-                    session,
-                    service_id=service.id,
-                    day=day,
-                    start_time=start_time,
-                )
+                for start_time in slot_time_values:
+                    await _upsert_timeslot(
+                        session,
+                        service_id=service.id,
+                        day=day,
+                        start_time=start_time,
+                    )
 
     await session.commit()
