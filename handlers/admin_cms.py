@@ -37,7 +37,12 @@ from keyboards.inline import (
     kb_admin_section_card,
     kb_admin_sections,
 )
-from keyboards.reply import get_keyboard
+from keyboards.reply import (
+    get_keyboard,
+    kb_fsm_keep_clear_kb,
+    kb_fsm_keep_delete_photo_kb,
+    kb_fsm_keep_kb,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -346,7 +351,7 @@ async def cms_callbacks(
         await msg.answer(
             "Введите новый заголовок раздела.\n"
             "'.' — оставить текущее значение",
-            reply_markup=FSM_FORM_KB,
+            reply_markup=kb_fsm_keep_kb(),
         )
         return
 
@@ -364,7 +369,7 @@ async def cms_callbacks(
             "Введите новое описание раздела.\n"
             "'.' — оставить текущее значение\n"
             "'-' — очистить описание",
-            reply_markup=FSM_FORM_KB,
+            reply_markup=kb_fsm_keep_clear_kb(),
         )
         return
 
@@ -382,7 +387,7 @@ async def cms_callbacks(
             "Отправьте новое фото раздела.\n"
             "'.' — оставить текущее\n"
             "'-' — удалить фото",
-            reply_markup=FSM_FORM_KB,
+            reply_markup=kb_fsm_keep_delete_photo_kb(),
         )
         return
 
@@ -627,7 +632,7 @@ async def cms_callbacks(
             "Введите новый заголовок.\n"
             "'.' — оставить текущее значение\n"
             "/отмена — выйти",
-            reply_markup=FSM_FORM_KB,
+            reply_markup=kb_fsm_keep_kb(),
         )
         return
 
@@ -719,7 +724,7 @@ async def banner_callbacks(
             "Введите новое описание.\n"
             "'.' — оставить текущее значение\n"
             "'-' — очистить текст",
-            reply_markup=FSM_FORM_KB,
+            reply_markup=kb_fsm_keep_clear_kb(),
         )
         return
 
@@ -737,7 +742,7 @@ async def banner_callbacks(
             "Отправьте новое фото.\n"
             "'.' — оставить текущее\n"
             "'-' — удалить фото",
-            reply_markup=FSM_FORM_KB,
+            reply_markup=kb_fsm_keep_delete_photo_kb(),
         )
         return
 
@@ -857,7 +862,7 @@ async def cms_back(message: types.Message, state: FSMContext, session: AsyncSess
             "Введите новый заголовок.\n"
             "'.' — оставить текущее значение\n"
             "/отмена — выйти",
-            reply_markup=FSM_FORM_KB,
+            reply_markup=kb_fsm_keep_kb(),
         )
         return
 
@@ -866,7 +871,7 @@ async def cms_back(message: types.Message, state: FSMContext, session: AsyncSess
         await message.answer(
             "Введите новый текст.\n"
             "'.' — оставить текущее значение",
-            reply_markup=FSM_FORM_KB,
+            reply_markup=kb_fsm_keep_kb(),
         )
         return
 
@@ -876,7 +881,7 @@ async def cms_back(message: types.Message, state: FSMContext, session: AsyncSess
             "Отправьте новое фото.\n"
             "'.' — оставить текущее\n"
             "'-' — удалить фото",
-            reply_markup=FSM_FORM_KB,
+            reply_markup=kb_fsm_keep_delete_photo_kb(),
         )
         return
 
@@ -1093,7 +1098,7 @@ async def edit_item_title(message: types.Message, state: FSMContext):
     if not text:
         await message.answer(
             "Заголовок не может быть пустым. Введите ещё раз или нажмите '.'.",
-            reply_markup=FSM_FORM_KB,
+            reply_markup=kb_fsm_keep_kb(),
         )
         return
 
@@ -1102,7 +1107,7 @@ async def edit_item_title(message: types.Message, state: FSMContext):
     await message.answer(
         "Введите новый текст.\n"
         "'.' — оставить текущее значение",
-        reply_markup=FSM_FORM_KB,
+        reply_markup=kb_fsm_keep_kb(),
     )
 
 
@@ -1122,7 +1127,7 @@ async def edit_item_body(message: types.Message, state: FSMContext):
         "Отправьте новое фото.\n"
         "'.' — оставить текущее\n"
         "'-' — удалить фото",
-        reply_markup=FSM_FORM_KB,
+        reply_markup=kb_fsm_keep_delete_photo_kb(),
     )
 
 
@@ -1134,7 +1139,7 @@ async def edit_item_photo_new(message: types.Message, state: FSMContext):
     await message.answer(
         "Введите порядок сортировки.\n"
         "'.' — оставить текущее значение",
-        reply_markup=FSM_FORM_KB,
+        reply_markup=kb_fsm_keep_kb(),
     )
 
 
@@ -1148,14 +1153,14 @@ async def edit_item_photo_text(message: types.Message, state: FSMContext):
     elif text == "-":
         await state.update_data(photo=None)
     else:
-        await message.answer("Отправьте фото, '.' или '-'.", reply_markup=FSM_FORM_KB)
+        await message.answer("Отправьте фото, '.' или '-'.", reply_markup=kb_fsm_keep_delete_photo_kb())
         return
 
     await state.set_state(EditItem.sort_order)
     await message.answer(
         "Введите порядок сортировки.\n"
         "'.' — оставить текущее значение",
-        reply_markup=FSM_FORM_KB,
+        reply_markup=kb_fsm_keep_kb(),
     )
 
 
@@ -1181,7 +1186,7 @@ async def edit_item_finish(
             await message.answer(
                 "Введите число. Например: 0, 10, 20.\n"
                 "'.' — оставить текущее значение",
-                reply_markup=FSM_FORM_KB,
+                reply_markup=kb_fsm_keep_kb(),
             )
             return
 
@@ -1299,7 +1304,7 @@ async def edit_banner_photo_text(
         )
         return
 
-    await message.answer("Отправьте фото, '.' или '-'.", reply_markup=FSM_FORM_KB)
+    await message.answer("Отправьте фото, '.' или '-'.", reply_markup=kb_fsm_keep_delete_photo_kb())
 
 
 @admin_cms_router.message(EditSection.title, F.text)
@@ -1326,7 +1331,7 @@ async def edit_section_title(
         await message.answer(
             "Заголовок раздела не может быть пустым.\n"
             "Введите новый заголовок или нажмите '.'.",
-            reply_markup=FSM_FORM_KB,
+            reply_markup=kb_fsm_keep_kb(),
         )
         return
 
@@ -1446,11 +1451,11 @@ async def edit_section_photo_text(
         )
         return
 
-    await message.answer("Отправьте фото, '.' или '-'.", reply_markup=FSM_FORM_KB)
+    await message.answer(
+        "Отправьте фото, '.' или '-'.",
+        reply_markup=kb_fsm_keep_delete_photo_kb(),
+    )
 
 # -----------------------------
 # FSM: CANCEL
 # -----------------------------
-
-
-
