@@ -870,8 +870,9 @@ async def cms_back(message: types.Message, state: FSMContext, session: AsyncSess
         await state.set_state(EditItem.body)
         await message.answer(
             "Введите новый текст.\n"
-            "'.' — оставить текущее значение",
-            reply_markup=kb_fsm_keep_kb(),
+            "'.' — оставить текущее значение\n"
+            "'-' — очистить текст",
+            reply_markup=kb_fsm_keep_clear_kb(),
         )
         return
 
@@ -1106,8 +1107,9 @@ async def edit_item_title(message: types.Message, state: FSMContext):
     await state.set_state(EditItem.body)
     await message.answer(
         "Введите новый текст.\n"
-        "'.' — оставить текущее значение",
-        reply_markup=kb_fsm_keep_kb(),
+        "'.' — оставить текущее значение\n"
+        "'-' — очистить текст",
+        reply_markup=kb_fsm_keep_clear_kb(),
     )
 
 
@@ -1118,8 +1120,10 @@ async def edit_item_body(message: types.Message, state: FSMContext):
 
     if text == ".":
         text = str(data.get("old_body", ""))
+    elif text == "-":
+        text = ""
     elif text == "":
-        text = ""  # очистка разрешена
+        text = ""
 
     await state.update_data(body=text)
     await state.set_state(EditItem.photo)
