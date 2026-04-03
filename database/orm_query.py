@@ -400,6 +400,7 @@ async def orm_update_item(
     title: str | None = None,
     body: str | None = None,
     photo: str | None = None,
+    clear_photo: bool = False,
     sort_order: int | None = None,
     is_active: bool | None = None,
 ) -> None:
@@ -408,7 +409,9 @@ async def orm_update_item(
         values["title"] = title.strip()
     if body is not None:
         values["body"] = body
-    if photo is not None:
+    if clear_photo:
+        values["photo"] = None
+    elif photo is not None:
         values["photo"] = photo
     if sort_order is not None:
         values["sort_order"] = sort_order

@@ -3,11 +3,13 @@ from __future__ import annotations
 import pytest
 
 import common.ui as common_ui
+from database.models import ContentItem, Section
 from database.orm_query import (
     orm_add_lead_request,
     orm_get_lead_request,
     orm_get_leads_page,
     orm_set_lead_status,
+    orm_update_item,
 )
 from profiles.registry import get_profile
 from profiles.ui_contract import ProfileUI
@@ -280,3 +282,31 @@ def test_ui_labels_accepts_booking_labels_when_booking_enabled(monkeypatch) -> N
 
     assert labels["to_services"] == "К услугам"
     assert labels["to_my_bookings"] == "К моим записям"
+
+@pytest.mark.asyncio
+async def test_orm_update_item_can_clear_photo(session):
+    section = Section(title="Test section")
+    session.add(section)
+    await session.commit()
+    await session.refresh(section)
+
+    item = ContentItem(
+        section_id=section.id,
+        title="Test item",
+        body="Body",
+        photo="photo-file-id",
+        sort_order=10,
+        is_active=True,
+    )
+    session.add(item)
+    await session.commit()
+    await session.refresh(item)
+
+    await orm_update_item(
+        session,
+        item.id,
+        clear_photo=True,
+    )
+
+    await session.refresh(item)
+    assert item.photo is None
