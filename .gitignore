@@ -24,6 +24,3 @@ db.sqlite3
 .ruff_cache
 
 .tmp_uploads/
-
-
-.codex
