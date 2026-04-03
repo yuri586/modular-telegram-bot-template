@@ -1133,7 +1133,10 @@ async def edit_item_body(message: types.Message, state: FSMContext):
 @admin_cms_router.message(EditItem.photo, F.photo)
 async def edit_item_photo_new(message: types.Message, state: FSMContext):
     photo = message.photo[-1].file_id if message.photo else None
-    await state.update_data(photo=photo)
+    await state.update_data(
+        photo=photo,
+        clear_photo=False,
+    )
     await state.set_state(EditItem.sort_order)
     await message.answer(
         "Введите порядок сортировки.\n"
@@ -1148,9 +1151,15 @@ async def edit_item_photo_text(message: types.Message, state: FSMContext):
     text = (message.text or "").strip()
 
     if text == ".":
-        await state.update_data(photo=str(data.get("old_photo", "")) or None)
+        await state.update_data(
+            photo=str(data.get("old_photo", "")) or None,
+            clear_photo=False,
+        )
     elif text == "-":
-        await state.update_data(photo=None)
+        await state.update_data(
+            photo=None,
+            clear_photo=True,
+        )
     else:
         await message.answer("Отправьте фото, '.' или '-'.", reply_markup=FSM_FORM_KB)
         return
@@ -1193,12 +1202,15 @@ async def edit_item_finish(
     body = data.get("body")
     photo = data.get("photo")
 
+    clear_photo = bool(data.get("clear_photo", False))
+
     await orm_update_item(
         session,
         item_id,
         title=title,
         body=body,
         photo=photo,
+        clear_photo=clear_photo,
         sort_order=sort_order,
     )
 
