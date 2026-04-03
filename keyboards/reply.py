@@ -14,37 +14,6 @@ from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 from aiogram.utils.keyboard import ReplyKeyboardBuilder
 
 
-def kb_fsm_keep_kb() -> ReplyKeyboardMarkup:
-    return get_keyboard(
-        ".",
-        "Назад",
-        "Отмена",
-        placeholder="Можно оставить, вернуться или отменить",
-        sizes=(1, 2),
-    )
-
-
-def kb_fsm_keep_clear_kb() -> ReplyKeyboardMarkup:
-    return get_keyboard(
-        ".",
-        "-",
-        "Назад",
-        "Отмена",
-        placeholder="Можно оставить, очистить, вернуться или отменить",
-        sizes=(2, 2),
-    )
-
-
-def kb_fsm_keep_delete_photo_kb() -> ReplyKeyboardMarkup:
-    return get_keyboard(
-        ".",
-        "-",
-        "Назад",
-        "Отмена",
-        placeholder="Можно оставить, удалить, вернуться или отменить",
-        sizes=(2, 2),
-    )
-
 def get_keyboard(
     *btns: str,
     placeholder: str | None = None,
