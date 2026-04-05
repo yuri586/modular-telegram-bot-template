@@ -7,7 +7,7 @@ if TYPE_CHECKING:
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from common.tg_msg import cap, replace_with_photo, safe_text
+from common.tg_msg import cap, replace_with_photo, replace_with_text, safe_text
 from common.ui import ui_labels, ui_msg
 from database.orm_query import orm_get_banner, orm_get_item, orm_get_items_page, orm_get_section, orm_get_sections
 from handlers.menu_engine import route
@@ -64,9 +64,16 @@ async def render_banner(
     # no photo
     text = safe_text(banner.description or "")
 
+    # no photo
+    text = safe_text(banner.description or "")
+
     if edit:
         if msg.photo:
-            await msg.edit_caption(caption=cap(text), reply_markup=kb)
+            await replace_with_text(
+                msg,
+                text=text,
+                reply_markup=kb,
+            )
         else:
             await msg.edit_text(text=text, reply_markup=kb)
     else:
@@ -264,7 +271,11 @@ async def menu_item_card(
             )
     else:
         if msg.photo:
-            await msg.edit_caption(caption=cap(text), reply_markup=kb)
+            await replace_with_text(
+                msg,
+                text=text,
+                reply_markup=kb,
+            )
         else:
             await msg.edit_text(text=text, reply_markup=kb)
 
