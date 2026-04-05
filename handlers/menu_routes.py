@@ -145,11 +145,13 @@ async def _menu_sections(
     sections = await orm_get_sections(session)
     text = ui_msg("sections_title", "📚 Разделы:")
 
+    preview_photo = next((section.photo for section in sections if section.photo), None)
+
     await _render_menu_screen(
         msg,
         text=text,
         kb=kb_sections(sections, labels),
-        photo=None,
+        photo=preview_photo,
     )
 
     await call.answer()
