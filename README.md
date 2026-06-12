@@ -1,41 +1,93 @@
-# Aiogram 3 Telegram Bot Base Template
+# Modular Telegram Bot Template
 
-Переиспользуемая базовая ветка для создания Telegram-ботов на **aiogram 3**, **SQLAlchemy async**, **Alembic**, с Telegram CMS, демо-профилями и optional plugins.
+![Python](https://img.shields.io/badge/Python-3.11-blue)
+![aiogram](https://img.shields.io/badge/aiogram-3.x-2CA5E0)
+![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-async-green)
+![Alembic](https://img.shields.io/badge/Alembic-migrations-orange)
+![SQLite](https://img.shields.io/badge/SQLite-dev-lightgrey)
+![pytest](https://img.shields.io/badge/tests-pytest-brightgreen)
+![Ruff](https://img.shields.io/badge/lint-Ruff-purple)
 
-Этот репозиторий представляет ветку `template/base`.
+## О проекте
 
-Это не готовый booking-продукт, не полноценная lead CRM и не отдельный showcase-продукт.
-Это общая основа проекта, от которой могут развиваться более узкие продуктовые ветки, например:
+**Modular Telegram Bot Template** — переиспользуемая платформенная основа для Telegram-ботов на Python.
 
-* `product/booking`
-* `product/lead`
-* `product/showcase`
+Это не один готовый продукт, а инженерная база, на которой можно собирать разные продуктовые Telegram-боты: боты записи клиентов, боты для сбора заявок, контентные боты, Telegram CMS-сценарии и другие нишевые решения.
 
-## Что это за репозиторий
+На базе этого шаблона отдельно развиваются продуктовые проекты:
 
-`template/base` — это reusable base/template branch.
+* **Telegram Booking Bot** — бот записи клиентов на услуги
+* **Telegram Lead Bot** — бот для сбора и первичной обработки заявок
 
-Она содержит общую инфраструктуру Telegram-бота:
+Проект демонстрирует:
 
-* запуск приложения
-* конфигурацию через переменные окружения
-* асинхронную работу с базой данных
-* миграции Alembic
-* Telegram CMS для управления контентом
-* plugin registry
-* демо-профили
-* optional plugins
+* архитектуру с `plugin registry`
+* асинхронную ORM на SQLAlchemy
+* миграции через Alembic
+* Telegram CMS
+* demo profiles
+* подключаемые функциональные модули
+* тесты для ключевых частей шаблона
 
-Главная идея проекта:
+Главная идея:
 
 ```text
-бот = demo profile + enabled plugins
+bot = demo profile + enabled plugins
 ```
 
-Профиль задаёт демо-контент, тексты и UI-лейблы.
-Плагины добавляют функциональные сценарии.
+Профиль задаёт контент, тексты и UI-лейблы.
+Плагины добавляют функциональные сценарии: запись, заявки, админский каталог, обработку групп.
 
-## Что входит в `template/base`
+---
+
+## Что можно собрать на базе шаблона
+
+На базе этого шаблона можно создавать:
+
+* бота записи клиентов на услуги
+* бота для специалиста или консультанта
+* lead capture bot для сбора заявок
+* content/showcase bot с разделами и карточками
+* Telegram-бота с управляемым контентом через CMS
+* простой админский каталог товаров
+* lightweight moderation bot для групп
+* отдельный продуктовый Telegram-бот со своей бизнес-логикой поверх общей базы
+
+---
+
+## Скриншоты
+
+Скриншоты показывают демо-профиль и работу базовой архитектуры: пользовательское меню, Telegram-админку и optional booking plugin.
+
+### Главное меню demo profile
+
+![Главное меню demo profile](docs/assets/screenshots/main-menu.png)
+
+### Telegram admin panel
+
+![Telegram admin panel](docs/assets/screenshots/admin-panel.png)
+
+### Optional booking plugin
+
+![Optional booking plugin](docs/assets/screenshots/booking-services.png)
+
+---
+
+## Стек и требования
+
+* Python 3.11
+* aiogram 3
+* SQLAlchemy async
+* Alembic
+* SQLite для локальной разработки
+* pytest
+* Ruff
+* Telegram Bot API
+* Telegram bot token для запуска
+
+---
+
+## Что входит в шаблон
 
 ### Core
 
@@ -64,7 +116,7 @@
 * фото и описаниями, где это поддерживается handlers
 
 CMS является общей инфраструктурой.
-Продуктовые ветки могут по-разному использовать и показывать этот контент.
+Продуктовые проекты могут по-разному использовать и показывать этот контент.
 
 ### Demo profiles
 
@@ -90,7 +142,9 @@ CMS является общей инфраструктурой.
 Эти профили нужны для локальной разработки, проверки и демонстрации архитектуры.
 Они не являются отдельными production-продуктами.
 
-## Optional plugins
+---
+
+## Подключаемые плагины
 
 Плагины находятся в `plugins/` и подключаются через переменные окружения.
 
@@ -112,8 +166,8 @@ Optional plugin для записи на услуги.
 * изменение статусов записей
 * bulk slot helpers
 
-Важно: в `template/base` это reusable booking capability.
-Не стоит описывать эту ветку как полноценный booking-продукт.
+Важно: в этом репозитории `booking` — это reusable booking capability внутри базового шаблона.
+Готовый продуктовый booking-сценарий публикуется отдельно как **Telegram Booking Bot**.
 
 ### `leads`
 
@@ -130,7 +184,7 @@ Optional plugin для простой заявки / lead form.
 * ORM helpers для пагинации и статусов
 
 Важно: это не полноценная CRM.
-Для более законченного lead-продукта должна использоваться отдельная продуктовая ветка.
+Более законченный lead-продукт публикуется отдельно как **Telegram Lead Bot**.
 
 ### `shop`
 
@@ -144,7 +198,7 @@ Optional plugin для админского CRUD товаров.
 * удаление товара
 
 Важно: это не полноценный e-commerce bot.
-В `template/base` нет полноценной пользовательской корзины, оформления заказа и оплаты.
+В этом шаблоне нет полноценной пользовательской корзины, оформления заказа и оплаты.
 
 ### `groups`
 
@@ -157,31 +211,11 @@ Optional plugin с простым примером group/supergroup handler.
 
 Важно: это не полноценный продукт для управления группами.
 
-## Что можно собрать на базе этой ветки
-
-`template/base` можно использовать как основу для разных Telegram-ботов:
-
-* бот записи на услуги
-* бот специалиста или консультанта
-* бот с управляемым контентом через Telegram CMS
-* showcase/content bot с разделами и карточками
-* простой lead capture bot
-* бот с админским каталогом товаров
-* lightweight group moderation bot
-* продуктовая ветка с собственной бизнес-логикой поверх общей базы
-
-Правильная модель развития:
-
-```text
-template/base       -> общая инфраструктура
-product/booking     -> booking-продукт
-product/lead        -> lead-продукт
-product/showcase    -> showcase/content-продукт
-```
+---
 
 ## Что этот репозиторий не обещает
 
-`template/base` не стоит воспринимать как:
+Этот шаблон не стоит воспринимать как:
 
 * полноценный booking-продукт
 * полноценную lead CRM
@@ -192,12 +226,7 @@ product/showcase    -> showcase/content-продукт
 
 Это практичная переиспользуемая основа с тестами, миграциями, Telegram CMS, demo profiles и optional plugins.
 
-## Требования
-
-* Python 3.11
-* `pip`
-* SQLite для локальной разработки
-* Telegram bot token
+---
 
 ## Быстрый старт
 
@@ -269,6 +298,12 @@ python -m alembic upgrade head
 ### 4. Проверить smoke-сборку
 
 ```bash
+DEMO_PROFILE=photographer \
+SEED_DEMO=0 \
+ENABLE_BOOKING=0 \
+ENABLE_LEADS=0 \
+ENABLE_SHOP=0 \
+ENABLE_GROUPS=0 \
 python app.py --smoke
 ```
 
@@ -283,6 +318,8 @@ SMOKE OK
 ```bash
 python app.py
 ```
+
+---
 
 ## Demo data
 
@@ -322,12 +359,16 @@ SEED_DEMO=1 DEMO_PROFILE=photographer python app.py
 SEED_DEMO=0 DEMO_PROFILE=photographer python app.py
 ```
 
+---
+
 ## Demo data note
 
-Все профили, контакты, тексты и бизнес-сценарии в этой ветке являются демо-данными.
+Все профили, контакты, тексты и бизнес-сценарии в этом репозитории являются демо-данными.
 
 Они нужны для демонстрации архитектуры, проверки сценариев и локальной разработки.
 Они не являются реальными клиентскими данными или готовыми production-проектами.
+
+---
 
 ## Переменные окружения
 
@@ -367,6 +408,8 @@ ENABLE_SHOP=0
 ENABLE_GROUPS=0
 ```
 
+---
+
 ## Миграции
 
 Источник правды по схеме базы данных — Alembic.
@@ -395,6 +438,8 @@ python -m alembic upgrade head
 * bookings
 * time slots
 * lead requests
+
+---
 
 ## Структура проекта
 
@@ -426,6 +471,8 @@ utils/
 * `tests/` — тесты core-поведения и optional plugins
 * `docs/` — дополнительная документация
 
+---
+
 ## Проверки
 
 Рекомендуемый порядок проверок:
@@ -434,27 +481,35 @@ utils/
 python -m compileall -q .
 ruff check .
 python -m pytest -q
+
+DEMO_PROFILE=photographer \
+SEED_DEMO=0 \
+ENABLE_BOOKING=0 \
+ENABLE_LEADS=0 \
+ENABLE_SHOP=0 \
+ENABLE_GROUPS=0 \
 python app.py --smoke
 ```
 
+---
+
 ## Workflow разработки
 
-Для работы над reusable base:
+Для работы над изменениями:
 
 ```bash
-git checkout template/base
+git checkout main
 git pull --ff-only
 git checkout -b feature/my-feature
 ```
 
-Правило веток:
+Рекомендуемый подход:
 
-* reusable platform/core изменения — в `template/base`
-* booking product behavior — в `product/booking`
-* lead product behavior — в `product/lead`
-* showcase/content product behavior — в `product/showcase`
+* изменения общей инфраструктуры держать отдельно от продуктовой логики
+* новые продуктовые сценарии лучше выносить в отдельные репозитории или отдельные ветки разработки
+* не смешивать в одном изменении core-архитектуру, demo content и product-specific behavior без явной причины
 
-Не стоит смешивать product-specific behavior с base-веткой без явной причины.
+---
 
 ## Стиль коммитов
 
@@ -468,9 +523,11 @@ chore(scope): maintenance
 docs(scope): update documentation
 ```
 
-## Цель ветки
+---
 
-Цель `template/base` — дать переиспользуемую основу для Telegram-ботов:
+## Цель проекта
+
+Цель этого репозитория — дать переиспользуемую основу для Telegram-ботов:
 
 * с общей инфраструктурой
 * с Telegram CMS
@@ -478,10 +535,11 @@ docs(scope): update documentation
 * с optional plugins
 * с миграциями
 * с тестами
-* с возможностью создавать отдельные product branches поверх общей базы
+* с возможностью создавать отдельные продуктовые решения поверх общей базы
 
-Эта ветка отвечает не на вопрос “какой это готовый бот?”, а на вопрос:
+Этот репозиторий отвечает не на вопрос “какой это готовый бот?”, а на вопрос:
 
 ```text
 какую основу я получаю и что из неё можно собрать?
 ```
+
