@@ -1,4 +1,4 @@
-# Modular Telegram Bot Template
+# Telegram Bot Template
 
 ![Python](https://img.shields.io/badge/Python-3.11-blue)
 ![aiogram](https://img.shields.io/badge/aiogram-3.x-2CA5E0)
@@ -10,7 +10,7 @@
 
 ## О проекте
 
-**Modular Telegram Bot Template** — переиспользуемая платформенная основа для Telegram-ботов на Python.
+**Telegram Bot Template** — переиспользуемая платформенная основа для Telegram-ботов на Python.
 
 Это не один готовый продукт, а инженерная база, на которой можно собирать разные продуктовые Telegram-боты: боты записи клиентов, боты для сбора заявок, контентные боты, Telegram CMS-сценарии и другие нишевые решения.
 
@@ -293,6 +293,8 @@ ENABLE_GROUPS=0
 
 ```bash
 python -m alembic upgrade head
+
+Важно: Alembic читает `DB_URL` из переменных окружения. Файл `.env` при запуске Alembic не загружается автоматически; для нестандартной базы передавайте `DB_URL=...` прямо в команде.
 ```
 
 ### 4. Проверить smoke-сборку
@@ -542,4 +544,11 @@ docs(scope): update documentation
 ```text
 какую основу я получаю и что из неё можно собрать?
 ```
+
+
+
+## Product demos built from this template
+
+- [Telegram Booking Bot](https://github.com/yuri586/telegram-booking-bot) — standalone appointment booking product built from this base template.
+- [Telegram Lead Bot](https://github.com/yuri586/telegram-lead-bot) — standalone lead capture / client request product built from this base template.
 
