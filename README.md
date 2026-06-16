@@ -7,6 +7,7 @@
 ![SQLite](https://img.shields.io/badge/SQLite-dev-lightgrey)
 ![pytest](https://img.shields.io/badge/tests-pytest-brightgreen)
 ![Ruff](https://img.shields.io/badge/lint-Ruff-purple)
+![CI](https://github.com/yuri586/telegram-bot-template/actions/workflows/ci.yml/badge.svg)
 
 ## О проекте
 
@@ -37,6 +38,14 @@ bot = demo profile + enabled plugins
 
 Профиль задаёт контент, тексты и UI-лейблы.
 Плагины добавляют функциональные сценарии: запись, заявки, админский каталог, обработку групп.
+
+## Моя роль
+
+Проект разработан в формате **AI-assisted development**.
+
+Я отвечал за постановку задачи, выделение общей архитектуры Telegram-бота, проверку plugin-based структуры, запуск demo profiles, проверку миграций, тестов, Telegram CMS, optional booking/lead modules и доведение шаблона до состояния переиспользуемой базы.
+
+Код создавался с активным использованием AI-инструментов. При этом я проверял результат вручную: запускал проект, анализировал ошибки и логи, проверял сценарии, исправлял проблемы, прогонял тесты и контролировал итоговое поведение шаблона.
 
 ---
 
@@ -293,9 +302,9 @@ ENABLE_GROUPS=0
 
 ```bash
 python -m alembic upgrade head
+```
 
 Важно: Alembic читает `DB_URL` из переменных окружения. Файл `.env` при запуске Alembic не загружается автоматически; для нестандартной базы передавайте `DB_URL=...` прямо в команде.
-```
 
 ### 4. Проверить smoke-сборку
 
